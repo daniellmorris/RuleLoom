@@ -115,6 +115,16 @@ paths:
                 $ref: '#/components/schemas/RunnerDetail'
         '404':
           $ref: '#/components/responses/NotFound'
+        '409':
+          description: Runner document revision conflict
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  message:
+                    type: string
+                required: [message]
   /runners/{id}/config:
     parameters:
       - $ref: '#/components/parameters/RunnerId'
@@ -136,7 +146,9 @@ paths:
                     enum: [path, inline]
                   config:
                     type: string
-                required: [id, source, config]
+                  revision:
+                    type: string
+                required: [id, source, config, revision]
         '404':
           $ref: '#/components/responses/NotFound'
   /runners/{id}/routes:
@@ -238,9 +250,12 @@ components:
           type: string
         version:
           type: string
+        storage:
+          type: string
+          enum: [memory, file, prisma]
         commit:
           type: string
-      required: [name, version]
+      required: [name, version, storage]
     RunnerRoute:
       type: object
       properties:
@@ -303,6 +318,8 @@ components:
         createdAt:
           type: string
           format: date-time
+        revision:
+          type: string
         routes:
           type: array
           items:
@@ -352,6 +369,8 @@ components:
         configContent:
           type: string
         basePath:
+          type: string
+        revision:
           type: string
       anyOf:
         - required: [configPath]

@@ -17,6 +17,7 @@ Each item lives in its own file with: Overview, Theory/Intent, Implementation Pl
 - **Partial product surface:** simulator UI/input simulators and the UI plugin system.
 - **Design stage:** safe plugins and YAML-defined inputs.
 - **Architecture decision:** `ui-v2` is the canonical editor and `rule-loom-orchestrator` is the canonical backend. The empty `orchestrator-v2` specification/package is retired. The legacy orchestrator UI remains temporarily available only to preserve administration features during migration.
+- **Storage decision:** runner documents use pluggable storage with portable files as the default, memory for ephemeral/browser demos, and optional Prisma/SQLite for database deployments.
 
 - 01-simulator.md
 - 02-ui-validation-highlights.md

@@ -1,4 +1,7 @@
 version: 1
+storage:
+  driver: file
+  directory: /app/workspace
 runners:
   - name: example
     config: ./runner.yaml

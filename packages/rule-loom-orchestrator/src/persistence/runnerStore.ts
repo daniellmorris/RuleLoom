@@ -1,5 +1,5 @@
-import { PrismaClient } from '@prisma/client';
-import { disconnectPrisma, getPrismaClient } from './prismaClient.js';
+import { createHash } from 'node:crypto';
+import fs from 'node:fs/promises';
 
 export interface RunnerPersistenceRecord {
   id: string;
@@ -8,6 +8,7 @@ export interface RunnerPersistenceRecord {
   configContent?: string | null;
   createdAt: Date;
   updatedAt: Date;
+  revision: string;
 }
 
 export interface RunnerPersistenceInput {
@@ -17,89 +18,57 @@ export interface RunnerPersistenceInput {
   configContent?: string | null;
 }
 
-export class RunnerStore {
-  private readonly prisma: PrismaClient;
-  private initialized = false;
+export interface RunnerStore {
+  readonly driver: 'memory' | 'file' | 'prisma';
+  list(): Promise<RunnerPersistenceRecord[]>;
+  findById(id: string): Promise<RunnerPersistenceRecord | null>;
+  findByConfigPath(configPath: string): Promise<RunnerPersistenceRecord | null>;
+  create(data: RunnerPersistenceInput): Promise<RunnerPersistenceRecord>;
+  update(
+    id: string,
+    data: RunnerPersistenceInput,
+    expectedRevision?: string,
+  ): Promise<RunnerPersistenceRecord>;
+  delete(id: string): Promise<void>;
+  disconnect(): Promise<void>;
+}
 
-  constructor(prismaClient: PrismaClient = getPrismaClient()) {
-    this.prisma = prismaClient;
+export class RunnerStoreConflictError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'RunnerStoreConflictError';
   }
+}
 
-  async list(): Promise<RunnerPersistenceRecord[]> {
-    await this.ensureSchema();
-    const records = await this.prisma.runnerConfig.findMany({
-      orderBy: { createdAt: 'asc' },
-    });
-    return records;
+export class RunnerStoreNotFoundError extends Error {
+  constructor(id: string) {
+    super(`Runner "${id}" was not found in storage.`);
+    this.name = 'RunnerStoreNotFoundError';
   }
+}
 
-  async findById(id: string): Promise<RunnerPersistenceRecord | null> {
-    await this.ensureSchema();
-    return this.prisma.runnerConfig.findUnique({ where: { id } });
-  }
+export async function calculateRunnerRevision(
+  data: Pick<RunnerPersistenceInput, 'basePath' | 'configPath' | 'configContent'>,
+): Promise<string> {
+  const content = data.configContent !== undefined && data.configContent !== null
+    ? data.configContent
+    : data.configPath
+      ? await fs.readFile(data.configPath, 'utf8').catch(() => `path:${data.configPath}`)
+      : '';
+  return createHash('sha256')
+    .update(data.basePath)
+    .update('\0')
+    .update(content)
+    .digest('hex');
+}
 
-  async findByConfigPath(configPath: string): Promise<RunnerPersistenceRecord | null> {
-    await this.ensureSchema();
-    return this.prisma.runnerConfig.findFirst({
-      where: { configPath },
-      orderBy: { createdAt: 'asc' },
-    });
-  }
-
-  async create(data: RunnerPersistenceInput): Promise<RunnerPersistenceRecord> {
-    await this.ensureSchema();
-    return this.prisma.runnerConfig.create({
-      data: {
-        id: data.id,
-        basePath: data.basePath,
-        configPath: data.configPath,
-        configContent: data.configContent,
-      },
-    });
-  }
-
-  async update(id: string, data: RunnerPersistenceInput): Promise<RunnerPersistenceRecord> {
-    await this.ensureSchema();
-    return this.prisma.runnerConfig.update({
-      where: { id },
-      data: {
-        basePath: data.basePath,
-        configPath: data.configPath,
-        configContent: data.configContent,
-      },
-    });
-  }
-
-  async delete(id: string): Promise<void> {
-    await this.ensureSchema();
-    await this.prisma.runnerConfig.delete({ where: { id } });
-  }
-
-  async disconnect(): Promise<void> {
-    await disconnectPrisma();
-    this.initialized = false;
-  }
-
-  private async ensureSchema(): Promise<void> {
-    if (this.initialized) {
-      return;
-    }
-    await this.prisma.$executeRaw`
-      CREATE TABLE IF NOT EXISTS "RunnerConfig" (
-        "id" TEXT NOT NULL PRIMARY KEY,
-        "basePath" TEXT NOT NULL,
-        "configPath" TEXT,
-        "configContent" TEXT,
-        "createdAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-        "updatedAt" DATETIME NOT NULL
-      );
-    `;
-    await this.prisma.$executeRaw`
-      DROP INDEX IF EXISTS "RunnerConfig_configPath_key";
-    `;
-    await this.prisma.$executeRaw`
-      CREATE UNIQUE INDEX IF NOT EXISTS "RunnerConfig_basePath_key" ON "RunnerConfig"("basePath");
-    `;
-    this.initialized = true;
+export function assertExpectedRevision(
+  record: RunnerPersistenceRecord,
+  expectedRevision?: string,
+): void {
+  if (expectedRevision && record.revision !== expectedRevision) {
+    throw new RunnerStoreConflictError(
+      `Runner "${record.id}" changed since it was loaded. Refresh it before saving.`,
+    );
   }
 }

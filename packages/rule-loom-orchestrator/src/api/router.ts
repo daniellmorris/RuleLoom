@@ -1,6 +1,6 @@
 import express from 'express';
 import { RunnerRegistry } from '../registry.js';
-import { RunnerStore } from '../persistence/runnerStore.js';
+import type { RunnerStore } from '../persistence/runnerStore.js';
 import {
   listRunners,
   createRunnerController,
@@ -26,6 +26,7 @@ export function createRouter(registry: RunnerRegistry, store: RunnerStore): expr
     res.json({
       name: 'rule-loom-orchestrator',
       version: '0.1.0',
+      storage: store.driver,
       ...(process.env.RULE_LOOM_COMMIT_SHA ? { commit: process.env.RULE_LOOM_COMMIT_SHA } : {}),
     });
   });
@@ -35,7 +36,7 @@ export function createRouter(registry: RunnerRegistry, store: RunnerStore): expr
   router.get('/runners/:id', getRunner(registry));
   router.put('/runners/:id', asyncHandler(updateRunnerController(registry, store)));
   router.delete('/runners/:id', asyncHandler(deleteRunner(registry, store)));
-  router.get('/runners/:id/config', asyncHandler(getRunnerConfigController(registry)));
+  router.get('/runners/:id/config', asyncHandler(getRunnerConfigController(registry, store)));
   router.get('/runners/:id/routes', getRunnerRoutes(registry));
   router.get('/runners/:id/jobs', getRunnerJobs(registry));
   router.get('/runners/:id/health', getRunnerHealth(registry));

@@ -18,7 +18,8 @@ FROM node:20-bookworm-slim AS runner
 WORKDIR /app
 ENV NODE_ENV=production \
     PORT=4100 \
-    RULE_LOOM_DATABASE_URL="file:/app/.ruleloom/orchestrator.db"
+    RULE_LOOM_STORAGE_DRIVER="file" \
+    RULE_LOOM_STORAGE_DIR="/app/workspace"
 
 RUN apt-get update \
   && apt-get install -y --no-install-recommends openssl \
@@ -30,7 +31,7 @@ COPY docker/orchestrator.yaml /app/config/orchestrator.yaml
 COPY docker/runner.yaml /app/config/runner.yaml
 
 RUN chmod +x /usr/local/bin/ruleloom-entrypoint \
-  && mkdir -p /app/.ruleloom
+  && mkdir -p /app/workspace
 
 EXPOSE 4100
 HEALTHCHECK --interval=15s --timeout=5s --start-period=20s --retries=5 \

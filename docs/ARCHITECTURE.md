@@ -62,7 +62,8 @@ Supplies reusable closures (assign/respond/log/comparisons/iterators) that follo
 ### rule-loom-orchestrator
 - Loads multiple runner configs, mounts their Express apps under configurable base paths.
 - Exposes a combined health endpoint and shared logging.
-- Persists runner definitions in SQLite via Prisma so API mutations survive orchestrator restarts. Configure the storage location with the `RULE_LOOM_DATABASE_URL` environment variable.
+- Persists runner documents through a storage contract. Portable file workspaces are the default; memory supports ephemeral demos/tests and Prisma/SQLite remains optional.
+- Returns content revisions through the API and rejects stale saves before replacing a live runner.
 - Prepares and validates replacement runners before swapping them into the live registry.
 
 ## Trust and execution boundaries

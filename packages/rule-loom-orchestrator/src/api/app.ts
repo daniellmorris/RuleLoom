@@ -7,7 +7,7 @@ import swaggerUi from 'swagger-ui-express';
 import { middleware as openApiMiddleware } from 'express-openapi-validator';
 import SwaggerParser from '@apidevtools/swagger-parser';
 import { RunnerRegistry } from '../registry.js';
-import { RunnerStore } from '../persistence/runnerStore.js';
+import type { RunnerStore } from '../persistence/runnerStore.js';
 import { createRouter } from './router.js';
 
 export interface OrchestratorApiOptions {

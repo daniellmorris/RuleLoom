@@ -123,6 +123,7 @@ RuleLoom has a capable engine, config-driven runner, plugin ecosystem, a chosen 
 - Made the runner execution endpoint opt-in and authenticated, with request/depth/trace limits and hardened outbound chaining policy.
 - Added capability-based fail-closed simulation and integrated it into YAML tests.
 - Added orchestrator auth, health/meta endpoints, JSON async error handling, API tests, and consolidated the duplicate v2 OpenAPI document.
+- Added a runner-document storage contract with file, memory, and optional Prisma/SQLite adapters; file storage is the default and API saves use optimistic revisions.
 - Hardened GitHub plugin installation/build trust and remote UI plugin loading/conflict detection.
 - Added config size/depth/key validation, safe state paths and merges, and replaced unsafe raw SQL execution helpers.
 - Corrected primary documentation and recorded the remaining product/architecture work below.
@@ -134,7 +135,7 @@ RuleLoom has a capable engine, config-driven runner, plugin ecosystem, a chosen 
 - Add a repository-wide lint/format baseline and generated-manifest drift check that is practical for contributors.
 - Finish input simulators, simulator UI, safe plugins, YAML-defined inputs, UI plugin controls/types, and editor consolidation.
 - Move the legacy orchestrator administration capabilities into `ui-v2`; do not remove the legacy UI until the parity checklist above is complete.
-- Move schema bootstrapping entirely to Prisma migrations; the runtime bootstrap now uses safe static queries but remains a compatibility path.
+- Keep optional Prisma providers isolated behind the storage contract; add provider-specific clients and migrations only when PostgreSQL/MySQL deployments are required.
 
 ## Definition of stabilized
 

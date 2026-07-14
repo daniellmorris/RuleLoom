@@ -1,4 +1,6 @@
 version: 1
+storage:
+  driver: memory
 runners:
   - name: branching
     config: ./branching.yaml

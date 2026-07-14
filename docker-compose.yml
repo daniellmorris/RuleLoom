@@ -10,12 +10,13 @@ services:
     environment:
       NODE_ENV: production
       PORT: 4100
-      RULE_LOOM_DATABASE_URL: file:/app/.ruleloom/orchestrator.db
+      RULE_LOOM_STORAGE_DRIVER: file
+      RULE_LOOM_STORAGE_DIR: /app/workspace
       RULE_LOOM_RUNNER_TOKEN: ${RULE_LOOM_RUNNER_TOKEN:-local-development-token}
     volumes:
       - ./docker/orchestrator.yaml:/app/config/orchestrator.yaml:ro
       - ./docker/runner.yaml:/app/config/runner.yaml:ro
-      - ruleloom-db:/app/.ruleloom
+      - ruleloom-workspace:/app/workspace
     healthcheck:
       test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:4100/__ruleloom/health').then(r=>{if(!r.ok)process.exit(1)}).catch(()=>process.exit(1))"]
       interval: 15s
@@ -43,5 +44,5 @@ services:
         condition: service_healthy
 
 volumes:
-  ruleloom-db:
+  ruleloom-workspace:
   prometheus-data:

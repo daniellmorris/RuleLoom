@@ -2,7 +2,7 @@
 
 This guide walks through the YAML schema understood by `rule-loom-runner`. It is designed to be precise enough for AI tooling (or humans) to generate valid configs.
 
-> **Orchestrator persistence:** When these configs are loaded via `rule-loom-orchestrator`, the runner definitions are also stored in SQLite through Prisma. Set `RULE_LOOM_DATABASE_URL` to move the database file (defaults to `.ruleloom/orchestrator.db`) and run `npx prisma migrate deploy --schema prisma/schema.prisma` whenever the schema changes.
+> **Orchestrator storage:** The orchestrator stores runner documents in a portable file workspace by default. Its `storage.driver` can be `file`, `memory`, or `prisma`; only the optional Prisma/SQLite driver requires `RULE_LOOM_DATABASE_URL` and migrations.
 
 ## Top-Level Structure
 

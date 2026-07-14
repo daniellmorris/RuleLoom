@@ -4,7 +4,7 @@
 - Monorepo managed with npm workspaces; application and library packages live under `packages/` (`rule-loom-engine`, `rule-loom-lib`, `rule-loom-runner`, `rule-loom-orchestrator`, `rule-loom-orchestrator-ui`, `ui-v2`), and plugins—including `rule-loom-core`—live under `plugins/` (Slack, S3, Postgres, etc.).
 - Shared docs and diagrams are in `docs/`; runnable examples sit in `examples/`.
 - Documentation lives primarily in `docs/` (e.g., `ARCHITECTURE.md`, `CONFIGURATION.md`, `SCREENSHOTS.md`, and `ROADMAP/`); package-specific guides live in each package's `README.md`.
-- Prisma schema/database config is at `prisma/schema.prisma`; generated artifacts go to each package’s `dist/`.
+- Optional Prisma storage schema/database config is at `prisma/schema.prisma`; generated artifacts go to each package’s `dist/`.
 - Top-level tests live in `tests/` with helpers under `tests/helpers` and integration suites in `tests/integration`.
 
 ## Build, Test, and Run
@@ -17,7 +17,7 @@
 - `npm run start` – launch the compiled runner.
 - `npm run test` – execute the TypeScript unit suite (`tests/engine.spec.ts`) via `ts-node`.
 - `npm run test:integration` – run Vitest integration suites using `vitest.config.ts`.
-- `npx prisma migrate deploy --schema prisma/schema.prisma` – apply DB schema changes (required before orchestrator runs).
+- `npx prisma migrate deploy --schema prisma/schema.prisma` – apply DB schema changes when the optional Prisma storage driver is selected.
 - Dockerized orchestrator+UI: `./dev.sh` (uses `docker-compose.yml` and `docker/orchestrator.yaml`).
 
 ## Coding Style & Naming

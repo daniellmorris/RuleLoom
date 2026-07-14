@@ -5,7 +5,12 @@ import path from 'node:path';
 import createHttpError from 'http-errors';
 import { RunnerValidationError, validateConfig } from 'rule-loom-runner';
 import { RunnerRegistry, type RunnerRecord } from '../../registry.js';
-import { RunnerStore } from '../../persistence/runnerStore.js';
+import {
+  assertExpectedRevision,
+  RunnerStoreConflictError,
+  type RunnerPersistenceRecord,
+  type RunnerStore,
+} from '../../persistence/runnerStore.js';
 
 function serializeRoutes(record: ReturnType<RunnerRegistry['get']>): Array<{ method: string; path: string; flow: string }> {
   const httpInput = record?.instance.config.inputs.find((i: any) => i.type === 'http') as any;
@@ -92,7 +97,7 @@ function serializeJobStates(record: ReturnType<RunnerRegistry['get']>) {
   }));
 }
 
-function summarize(record: ReturnType<RunnerRegistry['get']>) {
+function summarize(record: ReturnType<RunnerRegistry['get']>, revision?: string) {
   if (!record) return undefined;
   return {
     id: record.id,
@@ -100,6 +105,7 @@ function summarize(record: ReturnType<RunnerRegistry['get']>) {
     configPath: record.configPath,
     configSource: record.configSource,
     createdAt: record.createdAt.toISOString(),
+    ...(revision ? { revision } : {}),
     flows: serializeFlows(record),
     closures: serializeClosures(record),
     routes: serializeRoutes(record),
@@ -138,9 +144,9 @@ async function readInlineConfig(registry: RunnerRegistry, record?: RunnerRecord)
   if (!record || record.configSource !== 'inline') {
     return undefined;
   }
-    const snapshot = await registry.getRunnerConfig(record.id);
-    return snapshot.content;
-  }
+  const snapshot = await registry.getRunnerConfig(record.id);
+  return snapshot.content;
+}
 
 export function createRunnerController(registry: RunnerRegistry, store: RunnerStore) {
   return async (req: Request, res: Response) => {
@@ -168,23 +174,28 @@ export function createRunnerController(registry: RunnerRegistry, store: RunnerSt
       throw error;
     }
 
+    let persisted: RunnerPersistenceRecord;
     try {
-      await store.create(buildPersistencePayload(record, configContent));
+      persisted = await store.create(buildPersistencePayload(record, configContent));
     } catch (error: unknown) {
       await registry.removeRunner(record.id).catch(() => undefined);
+      if (error instanceof RunnerStoreConflictError) {
+        throw createHttpError(409, error.message);
+      }
       throw createHttpError(500, 'Failed to persist runner', { cause: error });
     }
 
-    res.status(201).json(summarize(record));
+    res.status(201).json(summarize(record, persisted.revision));
   };
 }
 
 export function updateRunnerController(registry: RunnerRegistry, store: RunnerStore) {
   return async (req: Request, res: Response) => {
-    const { configPath, configContent, basePath } = req.body as {
+    const { configPath, configContent, basePath, revision } = req.body as {
       configPath?: string;
       configContent?: string;
       basePath?: string;
+      revision?: string;
     };
     if (!configPath && !configContent && basePath === undefined) {
       throw createHttpError(400, 'configPath, configContent, or basePath is required');
@@ -192,6 +203,16 @@ export function updateRunnerController(registry: RunnerRegistry, store: RunnerSt
     const existing = registry.get(req.params.id);
     if (!existing) {
       throw createHttpError(404, 'Runner not found');
+    }
+    if (revision) {
+      const persisted = await store.findById(req.params.id);
+      if (!persisted) throw createHttpError(500, 'Runner persistence record was not found.');
+      try {
+        assertExpectedRevision(persisted, revision);
+      } catch (error) {
+        if (error instanceof RunnerStoreConflictError) throw createHttpError(409, error.message);
+        throw error;
+      }
     }
     const previousInline = await readInlineConfig(registry, existing);
 
@@ -212,12 +233,13 @@ export function updateRunnerController(registry: RunnerRegistry, store: RunnerSt
       throw createHttpError(500, 'Unknown error while updating runner');
     }
 
+    let persisted: RunnerPersistenceRecord;
     try {
       const inlineContent =
         record.configSource === 'inline'
           ? configContent ?? (await readInlineConfig(registry, record)) ?? null
           : null;
-      await store.update(record.id, buildPersistencePayload(record, inlineContent));
+      persisted = await store.update(record.id, buildPersistencePayload(record, inlineContent), revision);
     } catch (error: unknown) {
       await registry.removeRunner(record.id).catch(() => undefined);
       await registry
@@ -228,13 +250,16 @@ export function updateRunnerController(registry: RunnerRegistry, store: RunnerSt
           basePath: existing.basePath,
         })
         .catch(() => undefined);
+      if (error instanceof RunnerStoreConflictError) {
+        throw createHttpError(409, error.message);
+      }
       if (error instanceof Error) {
         throw createHttpError(500, error.message, { cause: error });
       }
       throw createHttpError(500, 'Failed to persist runner update');
     }
 
-    res.json(summarize(record));
+    res.json(summarize(record, persisted.revision));
   };
 }
 
@@ -269,10 +294,17 @@ export function deleteRunner(registry: RunnerRegistry, store: RunnerStore) {
   };
 }
 
-export function getRunnerConfigController(registry: RunnerRegistry) {
+export function getRunnerConfigController(registry: RunnerRegistry, store: RunnerStore) {
   return async (req: Request, res: Response) => {
     const result = await registry.getRunnerConfig(req.params.id);
-    res.json({ id: req.params.id, source: result.source, config: result.content });
+    const persisted = await store.findById(req.params.id);
+    if (!persisted) throw createHttpError(500, 'Runner persistence record was not found.');
+    res.json({
+      id: req.params.id,
+      source: result.source,
+      config: result.content,
+      revision: persisted.revision,
+    });
   };
 }
 

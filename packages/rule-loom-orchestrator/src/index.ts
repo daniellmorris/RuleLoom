@@ -8,7 +8,8 @@ import { createLogger, type RuleLoomLogger } from 'rule-loom-lib';
 import { loadOrchestratorConfig, type OrchestratorConfig } from './config.js';
 import { RunnerRegistry } from './registry.js';
 import { createOrchestratorApi } from './api/app.js';
-import { RunnerStore, type RunnerPersistenceRecord } from './persistence/runnerStore.js';
+import type { RunnerStore, RunnerPersistenceRecord } from './persistence/runnerStore.js';
+import { createRunnerStore } from './persistence/createRunnerStore.js';
 
 export interface OrchestratorInstance {
   app: express.Express;
@@ -25,7 +26,14 @@ export interface StartOptions {
   portOverride?: number;
 }
 
-export async function createOrchestrator(configPath: string): Promise<OrchestratorInstance> {
+export interface CreateOrchestratorOptions {
+  store?: RunnerStore;
+}
+
+export async function createOrchestrator(
+  configPath: string,
+  options: CreateOrchestratorOptions = {},
+): Promise<OrchestratorInstance> {
   const config = await loadOrchestratorConfig(configPath);
   const logger = createLogger(config.logger?.level ?? 'info');
 
@@ -33,7 +41,7 @@ export async function createOrchestrator(configPath: string): Promise<Orchestrat
   app.use(morgan('combined'));
 
   const registry = new RunnerRegistry(logger);
-  const runnerStore = new RunnerStore();
+  const runnerStore = options.store ?? createRunnerStore(config.storage);
   const persisted = await restorePersistedRunners(runnerStore, registry, logger);
   await seedConfiguredRunners(config, runnerStore, registry, logger, persisted);
   const metricsRegistry = registry.getMetricsRegistry();
@@ -136,6 +144,14 @@ export async function startOrchestrator(options: StartOptions): Promise<{ instan
 
 export { RunnerRegistry } from './registry.js';
 export { createOrchestratorApi } from './api/app.js';
+export { FileRunnerStore } from './persistence/fileRunnerStore.js';
+export { MemoryRunnerStore } from './persistence/memoryRunnerStore.js';
+export { PrismaRunnerStore } from './persistence/prismaRunnerStore.js';
+export type {
+  RunnerPersistenceInput,
+  RunnerPersistenceRecord,
+  RunnerStore,
+} from './persistence/runnerStore.js';
 
 async function restorePersistedRunners(
   store: RunnerStore,

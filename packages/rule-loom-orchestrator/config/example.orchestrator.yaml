@@ -1,4 +1,7 @@
 version: 1
+storage:
+  driver: file
+  directory: ./.ruleloom
 runners:
   - name: echo
     config: ../rule-loom-runner/config/example.http.yaml

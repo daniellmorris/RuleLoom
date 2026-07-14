@@ -1,6 +1,4 @@
 import path from "node:path";
-import os from "node:os";
-import fs from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import supertest from "supertest";
 import { describe, it, expect } from "vitest";
@@ -20,17 +18,11 @@ async function withOrchestrator(
   ) => Promise<void>,
 ) {
   const configPath = path.join(CONFIG_DIR, configFile);
-  const tempDir = await fs.mkdtemp(path.join(os.tmpdir(), "ruleloom-db-"));
-  const dbPath = path.join(tempDir, "orchestrator.db");
-  const previousUrl = process.env.RULE_LOOM_DATABASE_URL;
-  process.env.RULE_LOOM_DATABASE_URL = `file:${dbPath}`;
   const instance = await createOrchestrator(configPath);
   try {
     await testFn(instance.app, instance.close);
   } finally {
     await instance.close();
-    process.env.RULE_LOOM_DATABASE_URL = previousUrl;
-    await fs.rm(tempDir, { recursive: true, force: true });
   }
 }
 
@@ -52,6 +44,7 @@ describe("Orchestrator API", () => {
         .set("Authorization", "Bearer test-orchestrator-token");
       expect(meta.status).toBe(200);
       expect(meta.body.name).toBe("rule-loom-orchestrator");
+      expect(meta.body.storage).toBe("memory");
     });
   });
 
@@ -89,6 +82,40 @@ describe("Orchestrator API", () => {
         .send({ items: ["A"] })
         .set("Content-Type", "application/json");
       expect(notFoundRes.status).toBe(404);
+    });
+  });
+
+  itHttp("rejects stale runner document revisions", async () => {
+    await withOrchestrator("orchestrator-empty.yaml", async (app) => {
+      const request = supertest(app);
+      const configPath = path.join(CONFIG_DIR, "branching.yaml");
+      const created = await request
+        .post("/api/runners")
+        .send({ id: "revision-test", configPath, basePath: "/revision" })
+        .set("Content-Type", "application/json");
+      expect(created.status).toBe(201);
+      expect(created.body.revision).toMatch(/^[a-f0-9]{64}$/);
+
+      const config = await request.get("/api/runners/revision-test/config");
+      expect(config.status).toBe(200);
+      expect(config.body.revision).toBe(created.body.revision);
+
+      const updated = await request
+        .put("/api/runners/revision-test")
+        .send({ basePath: "/revision-updated", revision: created.body.revision })
+        .set("Content-Type", "application/json");
+      expect(updated.status).toBe(200);
+      expect(updated.body.revision).not.toBe(created.body.revision);
+
+      const stale = await request
+        .put("/api/runners/revision-test")
+        .send({ basePath: "/revision-stale", revision: created.body.revision })
+        .set("Content-Type", "application/json");
+      expect(stale.status, JSON.stringify(stale.body)).toBe(409);
+
+      const current = await request.get("/api/runners/revision-test");
+      expect(current.status).toBe(200);
+      expect(current.body.basePath).toBe("/revision-updated");
     });
   });
 

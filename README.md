@@ -11,7 +11,7 @@ RuleLoom is a configuration-first execution platform for composing rules, closur
 - **Inline lambdas and closure references** – nest step arrays directly in parameters and call closures inline with `$call`.
 - **Scheduled flows** – run jobs on cron/intervals using Bree-backed scheduler.
 - **OpenAPI orchestrator API** – create/destroy runners, inspect routes, and view scheduler state via REST.
-- **SQLite-backed persistence** – orchestrator runner configs live in a Prisma-managed SQLite database so additions through the API survive restarts.
+- **Pluggable runner storage** – use portable workspace files by default, ephemeral memory for demos/tests, or optional Prisma-backed SQLite persistence.
 
 ## Repository Layout
 
@@ -35,7 +35,6 @@ RuleLoom is a configuration-first execution platform for composing rules, closur
 
 ```bash
 npm ci
-npx prisma migrate deploy --schema prisma/schema.prisma
 npm run build
 ```
 
@@ -53,16 +52,17 @@ Run the orchestrator with the bundled example:
 npx ruleloom-orchestrator --config packages/rule-loom-orchestrator/config/example.orchestrator.yaml --port 4100
 ```
 
-## Database & Persistence
+## Runner Storage
 
-- Runner definitions managed through the orchestrator API are stored in SQLite. By default, the database file lives at `.ruleloom/orchestrator.db`; override the location with `RULE_LOOM_DATABASE_URL` (e.g., `RULE_LOOM_DATABASE_URL="file:/var/data/ruleloom.db"`).
-- Apply schema changes using Prisma migrations:
+- The orchestrator defaults to a file workspace beside its configuration. `workspace.yaml` stores runner metadata and managed runner documents live under `runners/`.
+- Set `storage.driver: memory` for ephemeral tests or WebContainer-style demos.
+- Set `storage.driver: prisma` to use the existing Prisma/SQLite adapter. Configure `RULE_LOOM_DATABASE_URL` and apply migrations before starting it:
 
 ```bash
 npx prisma migrate deploy --schema prisma/schema.prisma
 ```
 
-- Local development and tests automatically create the database directory if it does not exist. For production/container environments, ensure the target path is writable so orchestrator state survives restarts.
+- File storage uses atomic replacement and content revisions to prevent stale editor sessions from silently overwriting newer changes. Persist the workspace directory in production.
 
 ## Testing
 
@@ -81,7 +81,7 @@ To build and run the orchestrator (serving the production UI and REST API) insid
 ./dev.sh
 ```
 
-This uses `docker-compose.yml`, `docker/orchestrator.yaml`, and `docker/runner.yaml`. Database migrations run when the container starts, after the persistent volume is mounted. The canonical `ui-v2` editor is at <http://localhost:4100>, the temporary legacy administration UI is at <http://localhost:4100/admin/>, and the API explorer is at <http://localhost:4100/api/docs>.
+This uses `docker-compose.yml`, `docker/orchestrator.yaml`, and `docker/runner.yaml`. The default container persists a file workspace in the `ruleloom-workspace` volume; Prisma migrations run only when `RULE_LOOM_STORAGE_DRIVER=prisma`. The canonical `ui-v2` editor is at <http://localhost:4100>, the temporary legacy administration UI is at <http://localhost:4100/admin/>, and the API explorer is at <http://localhost:4100/api/docs>.
 
 The compose stack binds to localhost by default and supplies `local-development-token` for the sample dashboard flow endpoint. Set `RULE_LOOM_RUNNER_TOKEN` in a local `.env` to replace it; production deployments must use secret management and a random token. The sample exposes only the read-only `dashboard-data` flow through `allowedFlows`.
 

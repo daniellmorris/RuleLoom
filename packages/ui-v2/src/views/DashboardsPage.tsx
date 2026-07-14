@@ -30,7 +30,8 @@ const DashboardsPage: React.FC<DashboardsPageProps> = ({ registry, onReloadPlugi
 
   const [draft, setDraft] = useState<PuckData>(() => normalizeDataIds(currentDashboard?.layout ?? { content: [] }));
   const [editOpen, setEditOpen] = useState(false);
-  const config = useMemo(() => buildDashboardConfig(registry, flows), [registry, flows]);
+  const [runnerToken, setRunnerToken] = useState('');
+  const config = useMemo(() => buildDashboardConfig(registry, flows, runnerToken), [registry, flows, runnerToken]);
 
   useEffect(() => {
     setDraft(normalizeDataIds(currentDashboard?.layout ?? { content: [] }));
@@ -52,6 +53,16 @@ const DashboardsPage: React.FC<DashboardsPageProps> = ({ registry, onReloadPlugi
             </div>
           </div>
           <div className="row" style={{ gap: 8 }}>
+            <input
+              className="input"
+              type="password"
+              value={runnerToken}
+              placeholder="Dashboard runner token"
+              aria-label="Dashboard runner token"
+              autoComplete="off"
+              onChange={(event) => setRunnerToken(event.target.value)}
+              style={{ width: 220 }}
+            />
             {onReloadPlugins && import.meta.env.DEV && (
               <button className="button secondary" onClick={onReloadPlugins} disabled={reloadingPlugins}>
                 {reloadingPlugins ? 'Reloading…' : 'Reload plugins'}
@@ -152,7 +163,7 @@ const DashboardsPage: React.FC<DashboardsPageProps> = ({ registry, onReloadPlugi
 
 export default DashboardsPage;
 
-function buildDashboardConfig(registry: ComponentRegistry, flows: any[]) {
+function buildDashboardConfig(registry: ComponentRegistry, flows: any[], runnerToken: string) {
   const layoutNames = ['FlexRow', 'FlexColumn', 'Panel'];
   const widgetNames = ['MetricWidget', 'ChartWidget', 'TableWidget'];
   const allowAll = [...layoutNames, ...widgetNames];
@@ -337,6 +348,7 @@ function buildDashboardConfig(registry: ComponentRegistry, flows: any[]) {
             flowEndpoint={flowEndpoint}
             flowState={flowState}
             resultPath={resultPath}
+            authToken={runnerToken}
             columns={columns}
           />
         )

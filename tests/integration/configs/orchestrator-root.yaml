@@ -1,0 +1,5 @@
+version: 1
+runners:
+  - name: root
+    config: ./branching.yaml
+    basePath: /

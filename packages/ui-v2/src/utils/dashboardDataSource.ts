@@ -8,6 +8,7 @@ export interface DashboardDataSourceConfig {
   flowEndpoint?: string;
   flowState?: unknown;
   resultPath?: string;
+  authToken?: string;
 }
 
 type FetchLike = (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>;
@@ -34,9 +35,11 @@ export async function loadDashboardData(
   const flowName = config.flowName?.trim();
   if (!flowName) throw new Error('Dashboard flow source requires a flow.');
   const state = parseFlowState(config.flowState);
+  const headers: Record<string, string> = { 'content-type': 'application/json' };
+  if (config.authToken?.trim()) headers.authorization = `Bearer ${config.authToken.trim()}`;
   const response = await requestJson(fetchImpl, config.flowEndpoint?.trim() || '/__ruleloom/run', {
     method: 'POST',
-    headers: { 'content-type': 'application/json' },
+    headers,
     credentials: 'same-origin',
     body: JSON.stringify({ flow: flowName, state, trace: false }),
   });

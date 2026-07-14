@@ -1,7 +1,7 @@
 # Repository Guidelines
 
 ## Project Structure & Modules
-- Monorepo managed with npm workspaces; core packages live under `packages/` (`rule-loom-engine`, `rule-loom-core`, `rule-loom-lib`, `rule-loom-runner`, `rule-loom-orchestrator`, `rule-loom-orchestrator-ui`, `ui-v2`), and plugins under `plugins/` (Slack, S3, Postgres, etc.).
+- Monorepo managed with npm workspaces; application and library packages live under `packages/` (`rule-loom-engine`, `rule-loom-lib`, `rule-loom-runner`, `rule-loom-orchestrator`, `rule-loom-orchestrator-ui`, `ui-v2`), and plugins—including `rule-loom-core`—live under `plugins/` (Slack, S3, Postgres, etc.).
 - Shared docs and diagrams are in `docs/`; runnable examples sit in `examples/`.
 - Documentation lives primarily in `docs/` (e.g., `ARCHITECTURE.md`, `CONFIGURATION.md`, `SCREENSHOTS.md`, and `ROADMAP/`); package-specific guides live in each package's `README.md`.
 - Prisma schema/database config is at `prisma/schema.prisma`; generated artifacts go to each package’s `dist/`.
@@ -10,6 +10,7 @@
 ## Build, Test, and Run
 - `npm install` – install workspace dependencies.
 - `npm run build` – build all workspaces in dependency order (emits `dist/` per package).
+- `npm run manifests` – build first, then explicitly regenerate committed plugin manifests. Workspace builds do not rewrite manifests as a side effect.
 - Run TypeScript builds through the repository or workspace build scripts (for example, `npm run build` or `npm run build --workspace <workspace>`). Do not invoke `tsc` with individual source-file paths, because that bypasses the project `outDir` and can emit `.js`, `.d.ts`, and source-map files beside files in `src/`.
 - Keep all generated build outputs in the package-specific `dist/` directory. Before finishing build-related work, check that no generated `.js`, `.d.ts`, `*.map`, or `*.tsbuildinfo` files were added under `src/`.
 - `npm run dev` – start `rule-loom-runner` in watch/ts-node mode for local YAML configs.

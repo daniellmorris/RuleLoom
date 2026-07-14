@@ -12,8 +12,9 @@ const TableWidget: React.FC<{
   flowEndpoint?: string;
   flowState?: string;
   resultPath?: string;
+  authToken?: string;
   columns?: string;
-}> = ({ title, data, endpoint, sourceType, flowName, flowEndpoint, flowState, resultPath, columns }) => {
+}> = ({ title, data, endpoint, sourceType, flowName, flowEndpoint, flowState, resultPath, authToken, columns }) => {
   const [resolved, setResolved] = useState<TableData | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
@@ -28,7 +29,7 @@ const TableWidget: React.FC<{
       return;
     }
     setLoading(true);
-    loadDashboardData({ sourceType, data, endpoint, flowName, flowEndpoint, flowState, resultPath })
+    loadDashboardData({ sourceType, data, endpoint, flowName, flowEndpoint, flowState, resultPath, authToken })
       .then((json) => {
         if (cancelled) return;
         const fromFetch = toTableData(json, columns);
@@ -46,7 +47,7 @@ const TableWidget: React.FC<{
     return () => {
       cancelled = true;
     };
-  }, [sourceType, endpoint, flowName, flowEndpoint, flowState, resultPath, data, columns]);
+  }, [sourceType, endpoint, flowName, flowEndpoint, flowState, resultPath, authToken, data, columns]);
 
   const parsed = resolved;
   const hasTable =

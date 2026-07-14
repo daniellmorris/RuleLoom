@@ -1,6 +1,6 @@
 import express from 'express';
-import { v4 as uuidv4 } from 'uuid';
 import createHttpError from 'http-errors';
+import { randomUUID } from 'node:crypto';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import os from 'node:os';
@@ -63,7 +63,7 @@ export class RunnerRegistry {
   }
 
   async addRunner(options: { id?: string; configPath?: string; configContent?: string; basePath?: string }): Promise<RunnerRecord> {
-    const id = options.id ?? uuidv4();
+    const id = options.id ?? randomUUID();
     if (this.records.has(id)) {
       throw createHttpError(409, `Runner with id "${id}" already exists.`);
     }

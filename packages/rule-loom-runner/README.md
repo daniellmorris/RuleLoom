@@ -48,6 +48,7 @@ inputs:
       port: 4000
       runnerEndpoint:
         enabled: false
+        # When enabled, provide token and preferably allowedFlows.
     triggers:
       - method: post
         path: /echo

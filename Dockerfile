@@ -1,46 +1,40 @@
 # syntax=docker/dockerfile:1
 
-FROM node:20-bullseye-slim AS base
-ENV ROLLUP_SKIP_NODEJS_NATIVE=true \
-    npm_config_ignore_optional=true \
-    RULE_LOOM_DATABASE_URL="file:/app/.ruleloom/orchestrator.db"
+FROM node:20-bookworm-slim AS build
 WORKDIR /app
+ENV CI=true
 
-COPY package*.json ./
-COPY packages/rule-loom-core/package*.json packages/rule-loom-core/
-COPY packages/rule-loom-engine/package*.json packages/rule-loom-engine/
-COPY packages/rule-loom-lib/package*.json packages/rule-loom-lib/
-COPY packages/rule-loom-runner/package*.json packages/rule-loom-runner/
-COPY packages/rule-loom-orchestrator/package*.json packages/rule-loom-orchestrator/
-COPY packages/rule-loom-orchestrator-ui/package*.json packages/rule-loom-orchestrator-ui/
-
-RUN npm install --omit=optional
-
-RUN ARCH=$(uname -m) \
-  && if [ "$ARCH" = "x86_64" ]; then npm install --no-save @rollup/rollup-linux-x64-gnu; \
-     elif [ "$ARCH" = "aarch64" ]; then npm install --no-save @rollup/rollup-linux-arm64-gnu; \
-     else echo "Unsupported architecture $ARCH" && exit 1; fi
+RUN apt-get update \
+  && apt-get install -y --no-install-recommends openssl \
+  && rm -rf /var/lib/apt/lists/*
 
 COPY . .
-
-RUN mkdir -p .ruleloom
-RUN npx prisma migrate deploy --schema prisma/schema.prisma
-RUN npx prisma generate --schema prisma/schema.prisma
-
-RUN npm run build --workspace rule-loom-orchestrator-ui
-RUN npm run build --workspaces
-RUN npm run build --workspace rule-loom-orchestrator
-
-FROM node:20-bullseye-slim AS runner
-ENV ROLLUP_SKIP_NODEJS_NATIVE=true \
-    npm_config_ignore_optional=true \
-    RULE_LOOM_DATABASE_URL="file:/app/.ruleloom/orchestrator.db"
-WORKDIR /app
-ENV NODE_ENV=production
-COPY --from=base /app /app
+RUN npm ci
+RUN npx --no-install prisma generate --schema prisma/schema.prisma
+RUN npm run build
 RUN npm prune --omit=dev
 
+FROM node:20-bookworm-slim AS runner
+WORKDIR /app
+ENV NODE_ENV=production \
+    PORT=4100 \
+    RULE_LOOM_DATABASE_URL="file:/app/.ruleloom/orchestrator.db"
+
+RUN apt-get update \
+  && apt-get install -y --no-install-recommends openssl \
+  && rm -rf /var/lib/apt/lists/*
+
+COPY --from=build /app /app
+COPY docker/entrypoint.sh /usr/local/bin/ruleloom-entrypoint
 COPY docker/orchestrator.yaml /app/config/orchestrator.yaml
+COPY docker/runner.yaml /app/config/runner.yaml
+
+RUN chmod +x /usr/local/bin/ruleloom-entrypoint \
+  && mkdir -p /app/.ruleloom
 
 EXPOSE 4100
+HEALTHCHECK --interval=15s --timeout=5s --start-period=20s --retries=5 \
+  CMD node -e "fetch('http://127.0.0.1:4100/__ruleloom/health').then(r=>{if(!r.ok)process.exit(1)}).catch(()=>process.exit(1))"
+
+ENTRYPOINT ["ruleloom-entrypoint"]
 CMD ["node", "packages/rule-loom-orchestrator/dist/cli.js", "--config", "/app/config/orchestrator.yaml", "--port", "4100"]

@@ -27,6 +27,7 @@ inputs:                   # optional; defaults to []
       runnerEndpoint:     # disabled unless explicitly enabled
         enabled: true
         token: "${secrets.RUNNER_TOKEN}"
+        allowedFlows: [dashboard-data]
         allowSimulation: false
         maxTraceEvents: 1000
         maxCallDepth: 8
@@ -133,7 +134,7 @@ When the manifest URL is hosted on `raw.githubusercontent.com`, the UI can deriv
 - `config.basePath` – optional route prefix (defaults to `/`).
 - `config.bodyLimit` – forwarded to Express body parsers (string like `1mb` or numeric byte value).
 - `config.corsOrigins` / `config.corsMethods` / `config.corsAllowedHeaders` – optional CORS allowlists (string or array; comma-separated strings are accepted).
-- `config.runnerEndpoint` – opt-in `POST /__ruleloom/run` endpoint. `token` enables Bearer authentication; `allowSimulation` controls remote simulation; trace and call-depth limits bound chained requests.
+- `config.runnerEndpoint` – opt-in `POST /__ruleloom/run` endpoint. An enabled endpoint requires a Bearer `token` unless `allowUnauthenticated: true` is explicitly set for isolated development. Use `allowedFlows` to expose only read-only dashboard/query flows. `allowSimulation` controls remote simulation; trace and call-depth limits bound chained requests.
 - `triggers` – array of route descriptors:
   - `method` – HTTP verb (defaults to `post`).
   - `path` – Express path pattern.

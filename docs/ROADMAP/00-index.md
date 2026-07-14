@@ -8,7 +8,7 @@ Each item lives in its own file with: Overview, Theory/Intent, Implementation Pl
 2. Add input-specific simulators and the editor simulator/trace experience.
 3. Publish a stable UI plugin authoring API with enable/disable and trust controls.
 4. Complete safe/declarative plugins and YAML-defined inputs.
-5. Reduce the two editor implementations to one strategic UI and shared packages.
+5. Port the remaining runner-administration views into `ui-v2`, then retire the legacy `rule-loom-orchestrator-ui` package.
 
 ## Feature status
 
@@ -16,6 +16,7 @@ Each item lives in its own file with: Overview, Theory/Intent, Implementation Pl
 - **Operational foundation:** side-effect-safe simulation, YAML testing, authenticated runner chaining, and multiple input instances.
 - **Partial product surface:** simulator UI/input simulators and the UI plugin system.
 - **Design stage:** safe plugins and YAML-defined inputs.
+- **Architecture decision:** `ui-v2` is the canonical editor and `rule-loom-orchestrator` is the canonical backend. The empty `orchestrator-v2` specification/package is retired. The legacy orchestrator UI remains temporarily available only to preserve administration features during migration.
 
 - 01-simulator.md
 - 02-ui-validation-highlights.md

@@ -65,7 +65,7 @@ When `auth.token` is set, send `Authorization: Bearer <token>` to `/api` and, by
 
 ## Web UI
 
-If the `rule-loom-orchestrator-ui` package has been built (`npm run build --workspace rule-loom-orchestrator-ui`), the orchestrator serves the static bundle at the root path. The UI consumes the `/api` endpoints to list runners, create/remove instances, and render route/scheduler graphs.
+When the UI packages are built, the orchestrator serves the canonical `ui-v2` editor at `/` and the temporary legacy runner-administration UI at `/admin`. The legacy surface remains until its runner CRUD, health, route/job inspection, configuration, and visualization features are ported to `ui-v2`. Static UI routing intentionally does not use a catch-all, so runner-owned GET routes continue to reach the dispatcher.
 
 ## Programmatic Usage
 

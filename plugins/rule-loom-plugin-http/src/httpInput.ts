@@ -40,6 +40,8 @@ export interface HttpInputConfig extends BaseInputConfig {
       allowSimulation?: boolean;
       maxTraceEvents?: number;
       maxCallDepth?: number;
+      allowedFlows?: string[];
+      allowUnauthenticated?: boolean;
     };
   };
   triggers: HttpTriggerConfig[];
@@ -136,6 +138,10 @@ function runnerExecuteHandler(
       const flow = req.body?.flow;
       if (!flow || typeof flow !== 'string') {
         res.status(400).json({ error: { message: 'Runner execution requires a string "flow".', status: 400 } });
+        return;
+      }
+      if (endpointConfig?.allowedFlows?.length && !endpointConfig.allowedFlows.includes(flow)) {
+        res.status(403).json({ error: { message: `Flow "${flow}" is not allowed through the runner endpoint.`, status: 403 } });
         return;
       }
       const trace: RecorderEvent[] = [];
@@ -250,7 +256,17 @@ function buildHttpSchema() {
           allowSimulation: z.boolean().optional(),
           maxTraceEvents: z.number().int().nonnegative().optional(),
           maxCallDepth: z.number().int().positive().optional(),
-        }).strict()
+          allowedFlows: z.array(z.string().min(1)).min(1).optional(),
+          allowUnauthenticated: z.boolean().optional(),
+        }).strict().superRefine((value, context) => {
+          if (value.enabled === true && !value.token && value.allowUnauthenticated !== true) {
+            context.addIssue({
+              code: z.ZodIssueCode.custom,
+              message: 'runnerEndpoint requires a token unless allowUnauthenticated is explicitly true.',
+              path: ['token'],
+            });
+          }
+        })
       : toZod(p);
     const shape = p.required ? schema : schema.optional();
     configShape[p.name] = shape;

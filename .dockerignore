@@ -1,5 +1,14 @@
 node_modules
 packages/**/node_modules
+.nx
+**/dist
+**/*.tsbuildinfo
+coverage
+.ruleloom
+prisma/.ruleloom
 .git
 .env
 .env.*
+tests
+docs
+examples

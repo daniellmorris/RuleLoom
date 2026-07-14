@@ -32,6 +32,15 @@ async function withOrchestrator(
 }
 
 describe('RuleLoom Orchestrator', () => {
+  itHttp('keeps orchestrator health available when a runner is mounted at root', async () => {
+    await withOrchestrator('orchestrator-root.yaml', async (app) => {
+      const response = await supertest(app).get('/__ruleloom/health');
+
+      expect(response.status).toBe(200);
+      expect(response.body).toEqual({ status: 'ok', runners: 1 });
+    });
+  });
+
   itHttp('mounts multiple runner configs under different base paths', async () => {
     await withOrchestrator('orchestrator.yaml', async (app) => {
       const request = supertest(app);

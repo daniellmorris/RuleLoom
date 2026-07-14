@@ -47,21 +47,28 @@ export async function createOrchestrator(configPath: string): Promise<Orchestrat
   const apiRouter = await createOrchestratorApi(registry, runnerStore);
   app.use('/api', authMiddleware, apiRouter);
 
-  const uiDistPath = path.resolve(path.dirname(new URL(import.meta.url).pathname), '../../rule-loom-orchestrator-ui/dist');
-  if (fs.existsSync(uiDistPath)) {
-    app.use(express.static(uiDistPath));
-    app.get('*', (req, res, next) => {
-      if (req.path.startsWith('/api') || req.path.startsWith('/__ruleloom')) return next();
-      res.sendFile(path.join(uiDistPath, 'index.html'));
+  const packageRoot = path.resolve(path.dirname(new URL(import.meta.url).pathname), '../..');
+  const editorDistPath = path.join(packageRoot, 'ui-v2/dist');
+  const legacyAdminDistPath = path.join(packageRoot, 'rule-loom-orchestrator-ui/dist');
+  if (fs.existsSync(legacyAdminDistPath)) {
+    app.use('/admin', express.static(legacyAdminDistPath));
+    app.get('/admin/*', (_req, res) => {
+      res.sendFile(path.join(legacyAdminDistPath, 'index.html'));
     });
   }
-
-  const dispatcher = registry.createDispatcher();
-  app.use(dispatcher);
+  if (fs.existsSync(editorDistPath)) {
+    app.use(express.static(editorDistPath));
+    app.get('/', (_req, res) => {
+      res.sendFile(path.join(editorDistPath, 'index.html'));
+    });
+  }
 
   app.get('/__ruleloom/health', (_req, res) => {
     res.json({ status: 'ok', runners: registry.list().length });
   });
+
+  const dispatcher = registry.createDispatcher();
+  app.use(dispatcher);
 
   let server: http.Server | undefined;
 

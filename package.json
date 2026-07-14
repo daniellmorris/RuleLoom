@@ -9,6 +9,7 @@
   ],
   "scripts": {
     "build": "lerna run build --stream",
+    "manifests": "npm run build && lerna run manifest --stream --concurrency 1",
     "dev": "lerna run dev --scope rule-loom-runner --stream",
     "start": "lerna run start --scope rule-loom-runner --stream",
     "test": "npm run test:all",
@@ -26,12 +27,12 @@
     "@types/supertest": "^2.0.16",
     "jsdom": "^27.3.0",
     "lerna": "^8.1.2",
-    "prisma": "^5.22.0",
     "supertest": "^6.3.4",
     "ts-node": "^10.9.2",
     "vitest": "^2.0.5"
   },
   "dependencies": {
+    "prisma": "^5.22.0",
     "react": "^18.3.1",
     "react-dom": "^18.3.1"
   }

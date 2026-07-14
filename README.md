@@ -36,7 +36,6 @@ RuleLoom is a configuration-first execution platform for composing rules, closur
 ```bash
 npm ci
 npx prisma migrate deploy --schema prisma/schema.prisma
-npm run build --workspace rule-loom-orchestrator-ui
 npm run build
 ```
 
@@ -82,7 +81,9 @@ To build and run the orchestrator (serving the production UI and REST API) insid
 ./dev.sh
 ```
 
-This uses `docker-compose.yml` together with `docker/orchestrator.yaml` (which you can edit to point at your own runner configs). Once started, visit <http://localhost:4100> for the UI and <http://localhost:4100/api/docs> for the API explorer.
+This uses `docker-compose.yml`, `docker/orchestrator.yaml`, and `docker/runner.yaml`. Database migrations run when the container starts, after the persistent volume is mounted. The canonical `ui-v2` editor is at <http://localhost:4100>, the temporary legacy administration UI is at <http://localhost:4100/admin/>, and the API explorer is at <http://localhost:4100/api/docs>.
+
+The compose stack binds to localhost by default and supplies `local-development-token` for the sample dashboard flow endpoint. Set `RULE_LOOM_RUNNER_TOKEN` in a local `.env` to replace it; production deployments must use secret management and a random token. The sample exposes only the read-only `dashboard-data` flow through `allowedFlows`.
 
 ## Examples
 

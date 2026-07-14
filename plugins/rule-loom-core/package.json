@@ -26,8 +26,7 @@
   ],
   "scripts": {
     "build": "tsc -b tsconfig.json",
-    "manifest": "npm -w rule-loom-runner run build --if-present && node ../../packages/rule-loom-runner/dist/cli.js manifest .",
-    "postbuild": "npm run manifest"
+    "manifest": "node ../../packages/rule-loom-runner/dist/cli.js manifest ."
   },
   "dependencies": {
     "lodash": "^4.17.21",

@@ -19,6 +19,13 @@ describe('Runner chaining', () => {
       await expect(
         callRuleLoomRunner({ host: runnerHost, flow: 'downstream-flow', payload: { message: 'unauthorized' } }),
       ).rejects.toThrow(/Unauthorized/);
+      await expect(
+        callRuleLoomRunner({
+          host: runnerHost,
+          flow: 'not-allowed',
+          auth: 'test-runner-token',
+        }),
+      ).rejects.toThrow(/not allowed/);
       const events: any[] = [];
       const result = await upstream.engine.execute(
         'upstream-flow',

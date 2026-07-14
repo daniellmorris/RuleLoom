@@ -21,10 +21,15 @@ describe('dashboard data sources', () => {
       sourceType: 'flow',
       flowName: 'inventory.list',
       flowState: '{"tenant":"north"}',
+      authToken: 'dashboard-token',
     }, fetcher)).resolves.toEqual([{ sku: 'A-1' }]);
 
     expect(fetcher).toHaveBeenCalledWith('/__ruleloom/run', expect.objectContaining({
       method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        authorization: 'Bearer dashboard-token',
+      },
       body: JSON.stringify({ flow: 'inventory.list', state: { tenant: 'north' }, trace: false }),
     }));
   });

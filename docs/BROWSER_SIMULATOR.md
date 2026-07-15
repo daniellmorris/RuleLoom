@@ -11,6 +11,8 @@ npm run dev --workspace rule-loom-ui-v2
 
 Open <http://localhost:4173>, find **Browser simulator** in the inspector rail, choose **Load example**, and then choose **Run safely**. The first run boots the WebContainer; later runs reuse it.
 
+After rebuilding a Docker image that changes the simulator, hard-refresh the editor so the browser does not retain an older hashed JavaScript asset or WebContainer worker.
+
 WebContainers require `SharedArrayBuffer` and cross-origin isolation. The Vite development/preview servers and the RuleLoom orchestrator set the required `Cross-Origin-Opener-Policy: same-origin` and `Cross-Origin-Embedder-Policy: require-corp` headers. Production hosting must preserve those headers and use HTTPS. Chromium-based desktop browsers provide the most complete support. Browser privacy settings that block third-party storage or service workers may also block WebContainers.
 
 - <https://webcontainers.io/guides/quickstart>
@@ -47,7 +49,7 @@ The current repository plugins divide cleanly at the simulation boundary:
 
 There are currently no external repository plugins with pure closures or explicit simulation handlers to add safely. The next plugin milestone should define a browser bundle entry plus simulator implementations, rather than enabling production transports in the tab.
 
-The server running in the WebContainer uses the repository's real engine, core closure implementations, validation, and recorder. It does not maintain a second JavaScript evaluator. A Vite build plugin bundles that runtime into an on-demand asset; it does not emit JavaScript into `src/`.
+The process running in the WebContainer uses the repository's real engine, core closure implementations, validation, and recorder. It does not maintain a second JavaScript evaluator. The editor exchanges framed messages with that process over WebContainer stdin/stdout, so simulations do not depend on a cross-origin preview-server URL. A Vite build plugin bundles the runtime into an on-demand asset; it does not emit JavaScript into `src/`.
 
 ## Security model
 

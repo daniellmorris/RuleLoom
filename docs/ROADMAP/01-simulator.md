@@ -25,7 +25,7 @@ Simulating close to production logic finds config errors early and enables repea
 - `docs`: describe schema additions and safe-side-effect policy.
 
 ## Acceptance Criteria
-- The WebContainer-local `POST /simulate` returns trace events for core/YAML flows. A production runner endpoint remains optional follow-up work.
+- The WebContainer process transport returns trace events for core/YAML flows without a cross-origin preview-server request. A production runner endpoint remains optional follow-up work.
 - UI can run a simulation and show per-node enter/exit events. Canvas marking remains.
 - No real network/DB/file calls occur during simulation (verified by stubbing in tests).
 

@@ -8,14 +8,15 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 let processHandle: ChildProcess | undefined;
 let temporaryDirectory: string;
+let runtimeOutfile: string;
 let baseUrl: string;
 
 beforeAll(async () => {
   temporaryDirectory = await fs.mkdtemp(path.join(os.tmpdir(), 'ruleloom-browser-demo-'));
-  const outfile = path.join(temporaryDirectory, 'server.mjs');
+  runtimeOutfile = path.join(temporaryDirectory, 'server.mjs');
   await build({
     entryPoints: [path.resolve('packages/ui-v2/demo-runtime/server.ts')],
-    outfile,
+    outfile: runtimeOutfile,
     bundle: true,
     format: 'esm',
     platform: 'node',
@@ -27,7 +28,7 @@ beforeAll(async () => {
   });
   const port = await reservePort();
   baseUrl = `http://127.0.0.1:${port}`;
-  processHandle = spawn(process.execPath, [outfile], {
+  processHandle = spawn(process.execPath, [runtimeOutfile], {
     env: { ...process.env, PORT: String(port) },
     stdio: 'pipe',
   });
@@ -96,6 +97,29 @@ flows:
     expect(response.status).toBe(400);
     expect(response.body.message).toContain('Module closures are not mounted: custom');
   });
+
+  it('exchanges simulations over the process transport used by WebContainers', async () => {
+    const response = await simulateOverStdio({
+      config: `version: 1
+flows:
+  - name: assign-value
+    steps:
+      - closure: core.assign
+        parameters:
+          target: result
+          value: \${state.input}
+`,
+      flow: 'assign-value',
+      state: { input: 'from-process-stream' },
+    });
+
+    expect(response.ok).toBe(true);
+    expect(response.value.result.state).toMatchObject({
+      input: 'from-process-stream',
+      result: 'from-process-stream',
+    });
+    expect(response.value.trace).toHaveLength(2);
+  });
 });
 
 async function simulate(config: string, flow: string, state: Record<string, unknown>) {
@@ -133,4 +157,44 @@ async function reservePort(): Promise<number> {
   const port = typeof address === 'object' && address ? address.port : 0;
   await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
   return port;
+}
+
+async function simulateOverStdio(request: {
+  config: string;
+  flow: string;
+  state: Record<string, unknown>;
+}): Promise<any> {
+  const child = spawn(process.execPath, [runtimeOutfile], {
+    env: { ...process.env, RULE_LOOM_TRANSPORT: 'stdio' },
+    stdio: ['pipe', 'pipe', 'pipe'],
+  });
+  try {
+    return await new Promise((resolve, reject) => {
+      const timeout = setTimeout(() => reject(new Error('stdio simulation timed out')), 5_000);
+      let buffer = '';
+      child.once('exit', (code) => {
+        clearTimeout(timeout);
+        reject(new Error(`stdio simulation exited with code ${code}`));
+      });
+      child.stdout?.on('data', (chunk) => {
+        buffer += String(chunk);
+        let newline = buffer.indexOf('\n');
+        while (newline >= 0) {
+          const line = buffer.slice(0, newline).replace(/\r$/, '');
+          buffer = buffer.slice(newline + 1);
+          newline = buffer.indexOf('\n');
+          if (!line.startsWith('RULELOOM_SIMULATOR:')) continue;
+          const message = JSON.parse(line.slice('RULELOOM_SIMULATOR:'.length));
+          if (message.type === 'ready') {
+            child.stdin?.write(`${JSON.stringify({ id: 'integration-test', request })}\n`);
+          } else if (message.type === 'result') {
+            clearTimeout(timeout);
+            resolve(message);
+          }
+        }
+      });
+    });
+  } finally {
+    child.kill('SIGTERM');
+  }
 }

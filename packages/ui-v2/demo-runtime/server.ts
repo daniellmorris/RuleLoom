@@ -1,4 +1,5 @@
 import http from 'node:http';
+import readline from 'node:readline';
 import * as yaml from 'js-yaml';
 import RuleLoomEngine, { type RecorderEvent } from '../../rule-loom-engine/src/index.ts';
 import { createCoreClosures } from '../../../plugins/rule-loom-core/src/closures.ts';
@@ -6,6 +7,7 @@ import { buildClosures } from '../../rule-loom-runner/src/closures.ts';
 import { validateRunnerConfig } from '../../rule-loom-runner/src/validator.ts';
 
 const MAX_REQUEST_BYTES = 1_000_000;
+const PROTOCOL_PREFIX = 'RULELOOM_SIMULATOR:';
 const port = Number(process.env.PORT ?? 3111);
 
 type Compatibility = {
@@ -51,9 +53,13 @@ const server = http.createServer(async (request, response) => {
   sendJson(response, 404, { message: 'Not found' });
 });
 
-server.listen(port, '0.0.0.0', () => {
-  console.log(`RuleLoom browser simulation runtime listening on ${port}`);
-});
+if (process.env.RULE_LOOM_TRANSPORT === 'stdio') {
+  startStdioTransport();
+} else {
+  server.listen(port, '0.0.0.0', () => {
+    console.log(`RuleLoom browser simulation runtime listening on ${port}`);
+  });
+}
 
 async function simulate(request: SimulationRequest) {
   if (!request || typeof request.config !== 'string') {
@@ -118,6 +124,38 @@ async function simulate(request: SimulationRequest) {
     compatibility,
     validation: validation.issues,
   };
+}
+
+function startStdioTransport(): void {
+  const lines = readline.createInterface({ input: process.stdin, crlfDelay: Infinity });
+  writeProtocolMessage({ type: 'ready' });
+  lines.on('line', (line) => {
+    void handleProtocolLine(line);
+  });
+}
+
+async function handleProtocolLine(line: string): Promise<void> {
+  let id: string | undefined;
+  try {
+    const envelope = JSON.parse(line) as { id?: unknown; request?: SimulationRequest };
+    if (typeof envelope.id !== 'string' || !envelope.id) {
+      throw new Error('A simulation request id is required.');
+    }
+    id = envelope.id;
+    const value = await simulate(envelope.request as SimulationRequest);
+    writeProtocolMessage({ type: 'result', id, ok: true, value });
+  } catch (error) {
+    writeProtocolMessage({
+      type: 'result',
+      id,
+      ok: false,
+      error: error instanceof Error ? error.message : String(error),
+    });
+  }
+}
+
+function writeProtocolMessage(value: unknown): void {
+  process.stdout.write(`${PROTOCOL_PREFIX}${JSON.stringify(value)}\n`);
 }
 
 function baseCompatibility(): Compatibility {

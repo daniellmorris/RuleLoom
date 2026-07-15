@@ -7,7 +7,7 @@ Fresh, isolated UI surface for building orchestrated flows. This package does no
 - Inspector for editing labels, input schemas, plugin IDs, branch conditions, closure details, and $call targets.
 - Sample seeded flow to demonstrate previous/next connectors, closureParameter connector, and branching.
 - Drag-to-reposition nodes and drop new nodes from the palette onto the canvas.
-- Auto-layout button to tidy graph; imports auto-layout themselves.
+- YAML imports automatically lay out unpositioned flow and closure nodes while preserving explicit `$meta.x` / `$meta.y` coordinates.
 - Import/Export runner YAML (version/inputs/closures/flows[].steps with cases/otherwise); preserves branch conditions, closure list, and $call targets.
 - Run the current flow in a WebContainer-backed safe simulator with seeded JSON state, final-state output, and recorder traces.
 

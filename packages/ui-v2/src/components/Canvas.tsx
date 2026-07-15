@@ -130,6 +130,43 @@ const Canvas: React.FC<{ registry?: ComponentRegistry }> = ({ registry }) => {
   const height = Math.max(...nodes.map((n) => n.y + NODE_MIN_HEIGHT), 720) + offsetY + CANVAS_PADDING;
   const notes = flow?.$meta?.notes ?? [];
 
+  const connectorsByNode: Record<string, Connector[]> = {};
+  nodes.forEach((n) => {
+    connectorsByNode[n.id] = buildConnectorsForNode(n, closuresMeta[n.data?.closureName ?? ""]);
+  });
+
+  const fitGraph = useCallback(() => {
+    const viewportW = containerRef.current?.clientWidth ?? 0;
+    const viewportH = containerRef.current?.clientHeight ?? 0;
+    if (!viewportW || !viewportH || nodes.length === 0) return;
+    const left = Math.min(...nodes.map((node) => node.x + offsetX));
+    const top = Math.min(...nodes.map((node) => node.y + offsetY));
+    const right = Math.max(...nodes.map((node) => node.x + offsetX + (widthByNode[node.id] ?? NODE_WIDTH)));
+    const bottom = Math.max(...nodes.map((node) => (
+      node.y + offsetY + Math.max(NODE_MIN_HEIGHT, 60 + (connectorsByNode[node.id]?.length ?? 0) * 28)
+    )));
+    const padding = 40;
+    const contentW = Math.max(1, right - left);
+    const contentH = Math.max(1, bottom - top);
+    const nextScale = Math.min(1, Math.max(0.25, Math.min(
+      (viewportW - padding * 2) / contentW,
+      (viewportH - padding * 2) / contentH,
+    )));
+    setScale(nextScale);
+    setPan({
+      x: padding - left * nextScale,
+      y: padding - top * nextScale,
+    });
+  }, [nodes, offsetX, offsetY, widthByNode, connectorsByNode]);
+
+  const flowLayoutKey = `${mode}:${flow?.$meta?.id ?? flow?.name ?? "empty"}`;
+  useEffect(() => {
+    const frame = window.requestAnimationFrame(fitGraph);
+    return () => window.cancelAnimationFrame(frame);
+    // Fit only when the selected YAML document changes, not after manual node moves.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [flowLayoutKey]);
+
   const addNoteAtViewportCenter = () => {
     if (!flow) return;
     const rect = containerRef.current?.getBoundingClientRect();
@@ -161,7 +198,7 @@ const Canvas: React.FC<{ registry?: ComponentRegistry }> = ({ registry }) => {
     const worldX = (mouseX - pan.x) / scale;
     const worldY = (mouseY - pan.y) / scale;
     const factor = Math.exp(-e.deltaY * 0.001);
-    const nextScale = Math.min(2.5, Math.max(0.5, scale * factor));
+    const nextScale = Math.min(2.5, Math.max(0.25, scale * factor));
     const nextPan = clampPan({ x: mouseX - worldX * nextScale, y: mouseY - worldY * nextScale }, nextScale);
     setScale(nextScale);
     setPan(nextPan);
@@ -170,12 +207,6 @@ const Canvas: React.FC<{ registry?: ComponentRegistry }> = ({ registry }) => {
   useEffect(() => {
     setPan((p) => clampPan(p));
   }, [width, height]);
-
-  // Precompute connectors per node for edge anchoring
-  const connectorsByNode: Record<string, Connector[]> = {};
-  nodes.forEach((n) => {
-    connectorsByNode[n.id] = buildConnectorsForNode(n, closuresMeta[n.data?.closureName ?? ""]);
-  });
 
   useEffect(() => {
     const handler = (e: KeyboardEvent) => {
@@ -421,13 +452,14 @@ const Canvas: React.FC<{ registry?: ComponentRegistry }> = ({ registry }) => {
           </div>
         ))}
       </div>
-      <button
-        className="button secondary"
-        style={{ position: "absolute", top: 12, left: 12, zIndex: 16, padding: "8px 10px" }}
-        onClick={addNoteAtViewportCenter}
-      >
-        Add note
-      </button>
+      <div style={{ position: "absolute", top: 12, left: 12, zIndex: 16, display: "flex", gap: 8 }}>
+        <button className="button secondary" style={{ padding: "8px 10px" }} onClick={fitGraph}>
+          Fit graph
+        </button>
+        <button className="button secondary" style={{ padding: "8px 10px" }} onClick={addNoteAtViewportCenter}>
+          Add note
+        </button>
+      </div>
       {errorMsg && (
         <div style={{ position: "absolute", top: 12, right: 16, background: "rgba(248,113,113,0.9)", color: "#fff", padding: "8px 12px", borderRadius: 8, boxShadow: "0 6px 18px rgba(0,0,0,0.3)", zIndex: 20 }}>
           {errorMsg}

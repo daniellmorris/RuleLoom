@@ -85,6 +85,46 @@ export function walkFlow(flow: FlowWithMeta): WalkResult {
         };
 
         Object.entries(step.parameters ?? {}).forEach(([pname, pval]) => traverseValue(pval, `${path}.parameters.${pname}`, pname));
+
+        if (Array.isArray(step.cases)) {
+          step.cases.forEach((branchCase: any, caseIndex: number) => {
+            if (Array.isArray(branchCase?.when)) {
+              visitSteps(branchCase.when, {
+                pathPrefix: `${path}.cases[${caseIndex}].when`,
+                inline: true,
+                discIdx: opts.discIdx,
+                parentStepPath: path,
+                parentEdgeLabel: `case ${caseIndex + 1} when`,
+              });
+            }
+            if (Array.isArray(branchCase?.then)) {
+              visitSteps(branchCase.then, {
+                pathPrefix: `${path}.cases[${caseIndex}].then`,
+                inline: true,
+                discIdx: opts.discIdx,
+                parentStepPath: path,
+                parentEdgeLabel: `case ${caseIndex + 1}`,
+              });
+            } else if (Array.isArray(branchCase?.steps)) {
+              visitSteps(branchCase.steps, {
+                pathPrefix: `${path}.cases[${caseIndex}].`,
+                inline: false,
+                discIdx: opts.discIdx,
+                parentStepPath: path,
+                parentEdgeLabel: `case ${caseIndex + 1}`,
+              });
+            }
+          });
+        }
+        if (Array.isArray(step.otherwise)) {
+          visitSteps(step.otherwise, {
+            pathPrefix: `${path}.otherwise`,
+            inline: true,
+            discIdx: opts.discIdx,
+            parentStepPath: path,
+            parentEdgeLabel: "otherwise",
+          });
+        }
     });
   };
 

@@ -96,3 +96,121 @@ describe("appStore input instances", () => {
     expect(inputs[0].id).toBe("http-2");
   });
 });
+
+describe("appStore YAML auto-layout", () => {
+  it("lays out unpositioned flow, closure, nested, and trigger nodes", () => {
+    useAppStore.getState().loadYaml(`
+version: 1
+inputs:
+  - type: http
+    triggers:
+      - flow: Main
+        method: post
+        path: /run
+closures:
+  - type: flow
+    name: Reusable
+    steps:
+      - closure: core.assign
+      - closure: core.respond
+flows:
+  - name: Main
+    steps:
+      - closure: core.branch
+        parameters:
+          cases:
+            - when:
+                - closure: core.truthy
+              then:
+                - closure: core.assign
+          otherwise:
+            - closure: core.respond
+      - closure: core.log
+`);
+
+    const app = useAppStore.getState().app;
+    const flow = app.flows[0];
+    const closure = app.closures[0];
+    expect(flow.$meta).toMatchObject({ x: 1000, y: 1000 });
+    expect(flow.steps[0].$meta).toMatchObject({ x: 1280, y: 1000 });
+    expect(flow.steps[1].$meta.x).toBeGreaterThan(flow.steps[0].$meta.x);
+    expect(flow.steps[1].$meta.y).toBe(1000);
+
+    const nested = [
+      flow.steps[0].parameters.cases[0].when[0],
+      flow.steps[0].parameters.cases[0].then[0],
+      flow.steps[0].parameters.otherwise[0],
+    ];
+    expect(new Set(nested.map((step) => `${step.$meta.x}:${step.$meta.y}`)).size).toBe(3);
+    expect(nested.every((step) => step.$meta.x > flow.steps[0].$meta.x)).toBe(true);
+    expect(nested.some((step) => step.$meta.y < flow.steps[0].$meta.y)).toBe(true);
+    expect(nested.some((step) => step.$meta.y > flow.steps[0].$meta.y)).toBe(true);
+
+    expect(closure.$meta).toMatchObject({ x: 1000, y: 1000 });
+    expect(closure.steps[0].$meta).toMatchObject({ x: 1280, y: 1000 });
+    expect(closure.steps[1].$meta.x).toBeGreaterThan(closure.steps[0].$meta.x);
+    expect(app.inputs[0].triggers[0].$meta).toMatchObject({ x: 720, y: 1000 });
+  });
+
+  it("preserves complete and partial positions supplied by YAML", () => {
+    useAppStore.getState().loadYaml(`
+version: 1
+inputs:
+  - type: http
+    triggers:
+      - flow: Positioned
+        $meta:
+          x: 10
+          y: 20
+closures: []
+flows:
+  - name: Positioned
+    $meta:
+      x: 100
+      y: 200
+    steps:
+      - closure: core.assign
+        $meta:
+          x: 400
+          y: 500
+      - closure: core.log
+        $meta:
+          x: 800
+      - closure: core.respond
+`);
+
+    const app = useAppStore.getState().app;
+    const flow = app.flows[0];
+    expect(flow.$meta).toMatchObject({ x: 100, y: 200 });
+    expect(flow.steps[0].$meta).toMatchObject({ x: 400, y: 500 });
+    expect(flow.steps[1].$meta).toMatchObject({ x: 800, y: 500 });
+    expect(flow.steps[2].$meta.x).toBeGreaterThan(800);
+    expect(flow.steps[2].$meta.y).toBe(500);
+    expect(app.inputs[0].triggers[0].$meta).toMatchObject({ x: 10, y: 20 });
+  });
+
+  it("lays out direct branch syntax and its execution lanes", () => {
+    useAppStore.getState().loadYaml(`
+version: 1
+inputs: []
+closures: []
+flows:
+  - name: Direct branch
+    steps:
+      - type: branch
+        cases:
+          - when:
+              - closure: core.truthy
+            then:
+              - closure: core.assign
+        otherwise:
+          - closure: core.respond
+`);
+
+    const branch = useAppStore.getState().app.flows[0].steps[0];
+    const laneSteps = [branch.cases[0].when[0], branch.cases[0].then[0], branch.otherwise[0]];
+    expect(branch.$meta).toMatchObject({ x: 1280, y: 1000 });
+    expect(laneSteps.every((step) => typeof step.$meta.x === "number" && typeof step.$meta.y === "number")).toBe(true);
+    expect(new Set(laneSteps.map((step) => step.$meta.y)).size).toBe(3);
+  });
+});

@@ -1,6 +1,7 @@
 import { create } from "zustand";
 import * as yaml from "js-yaml";
 import { nanoid } from "../utils/id";
+import { applyMissingAutoLayout, applyMissingTriggerLayout } from "../utils/autoLayout";
 import { walkFlow, type StepVisit } from "./walk";
 
 export type Meta = {
@@ -233,7 +234,13 @@ function parse(text: string): AppState {
   const seedIds = (steps: StepWithMeta[]) => {
     steps.forEach((s) => {
       ensureStepMeta(s);
-      if (Array.isArray(s.cases)) s.cases.forEach((c: any) => seedIds(c.steps ?? []));
+      if (Array.isArray(s.cases)) {
+        s.cases.forEach((c: any) => {
+          if (Array.isArray(c.when)) seedIds(c.when);
+          if (Array.isArray(c.then)) seedIds(c.then);
+          if (Array.isArray(c.steps)) seedIds(c.steps);
+        });
+      }
       if (Array.isArray((s as any).otherwise)) seedIds((s as any).otherwise as any);
       Object.values(s.parameters ?? {}).forEach((p: any) => {
         if (p?.steps) seedIds(p.steps);
@@ -242,6 +249,7 @@ function parse(text: string): AppState {
     });
   };
   const seedFlow = (f: any) => {
+    applyMissingAutoLayout(f);
     ensureFlowMeta(f);
     seedIds(f.steps ?? []);
     (f?.$meta?.disconnected ?? []).forEach((d: any) => seedIds(d.steps ?? []));
@@ -268,13 +276,12 @@ function parse(text: string): AppState {
     }
     inputIds.add(inp.id);
     inp.triggers = inp.triggers ?? [];
-    inp.triggers.forEach((t: any, idx: number) => {
+    inp.triggers.forEach((t: any) => {
       t.$meta = t.$meta ?? {};
       t.$meta.id = t.$meta.id ?? nanoid();
-      t.$meta.x = t.$meta.x ?? 40;
-      t.$meta.y = t.$meta.y ?? 160 + idx * 90;
     });
   });
+  applyMissingTriggerLayout(obj?.inputs ?? [], obj?.flows ?? []);
 
   return {
     version: obj?.version ?? 1,

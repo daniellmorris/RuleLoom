@@ -31,15 +31,20 @@ export function buildGraph(flow: FlowWithMeta, inputs: any[] = []): GraphBuild {
   const nodesMeta = walk.steps;
   nodesMeta.forEach(({ step, path }) => {
     const id = index.idByPath[path] ?? path;
+    const branch = Array.isArray(step.cases);
     pathById[id] = path;
     nodes.push({
       id,
-      kind: "closure",
-      label: step.closure ?? step.type ?? path,
+      kind: branch ? "branch" : "closure",
+      label: branch ? "Branch" : step.closure ?? step.type ?? path,
       x: (step as any).$meta?.x ?? 200,
       y: (step as any).$meta?.y ?? 200,
       connectors: [{ id: "next", label: "next", direction: "next" }],
-      data: { closureName: step.closure, params: step.parameters ?? {}, ui: (step as any).$meta }
+      data: {
+        closureName: step.closure,
+        params: branch ? { cases: step.cases, otherwise: step.otherwise ?? [] } : step.parameters ?? {},
+        ui: (step as any).$meta,
+      }
     });
   });
 

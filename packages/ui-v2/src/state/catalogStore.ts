@@ -1,5 +1,5 @@
 import { create } from "zustand";
-import yaml from "js-yaml";
+import * as yaml from "js-yaml";
 import type { RepoManifest } from "../utils/pluginRepos";
 
 type Manifest = { closures?: any[]; inputs?: any[] };

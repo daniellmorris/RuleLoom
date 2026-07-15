@@ -45,6 +45,10 @@
         {
           "name": "Inspector",
           "order": 0
+        },
+        {
+          "name": "SimulatorPanel",
+          "order": 1
         }
       ]
     }

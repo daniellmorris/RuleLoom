@@ -1,4 +1,4 @@
-import yaml from "js-yaml";
+import * as yaml from "js-yaml";
 import { Edge, Flow, Node, Connector } from "../types";
 // Legacy helpers kept for reference; autoLayout is stubbed to a no-op that returns the input graph.
 const autoLayout = (flow: any) => flow;

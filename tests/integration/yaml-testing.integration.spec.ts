@@ -4,7 +4,7 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
-import yaml from "js-yaml";
+import * as yaml from "js-yaml";
 import { runYamlTests } from "../../packages/rule-loom-testing/src/index.ts";
 
 const CONFIG_DIR = path.join(path.dirname(new URL(import.meta.url).pathname), "configs");

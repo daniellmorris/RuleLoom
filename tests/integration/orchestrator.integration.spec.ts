@@ -30,6 +30,8 @@ describe('RuleLoom Orchestrator', () => {
 
       expect(response.status).toBe(200);
       expect(response.body).toEqual({ status: 'ok', runners: 1 });
+      expect(response.headers['cross-origin-embedder-policy']).toBe('require-corp');
+      expect(response.headers['cross-origin-opener-policy']).toBe('same-origin');
     });
   });
 

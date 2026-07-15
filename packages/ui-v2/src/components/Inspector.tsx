@@ -7,7 +7,7 @@ import { buildNodeIndex } from "../state/appStore";
 import { validateApp, type ValidationIssue } from "../utils/validation";
 import { buildConnectorsForNode } from "../utils/connectors";
 import type { ComponentRegistry } from "../utils/componentRegistry";
-import yaml from "js-yaml";
+import * as yaml from "js-yaml";
 
 type ParamMeta = { name: string; type?: string; required?: boolean; enum?: string[]; children?: ParamMeta[]; skipTemplateResolution?: boolean };
 

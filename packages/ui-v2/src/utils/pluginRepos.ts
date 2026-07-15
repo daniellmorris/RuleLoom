@@ -1,4 +1,4 @@
-import yaml from "js-yaml";
+import * as yaml from "js-yaml";
 
 export type RepoPluginEntry = {
   id: string;
@@ -56,4 +56,3 @@ function parseJsonOrYaml(raw: string): unknown {
   }
   return yaml.load(trimmed);
 }
-

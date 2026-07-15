@@ -12,6 +12,7 @@ RuleLoom is a configuration-first execution platform for composing rules, closur
 - **Scheduled flows** – run jobs on cron/intervals using Bree-backed scheduler.
 - **OpenAPI orchestrator API** – create/destroy runners, inspect routes, and view scheduler state via REST.
 - **Pluggable runner storage** – use portable workspace files by default, ephemeral memory for demos/tests, or optional Prisma-backed SQLite persistence.
+- **In-browser safe simulation** – `ui-v2` can boot the real engine and core closures in a WebContainer, seed JSON state, and display recorder traces without a backend.
 
 ## Repository Layout
 
@@ -72,6 +73,8 @@ npm run test:unit
 npm run test:workspaces
 npm run test:integration
 ```
+
+The [in-browser simulator guide](docs/BROWSER_SIMULATOR.md) describes the WebContainer demo, supported closure/plugin boundary, and required deployment headers.
 
 ## Docker Compose (orchestrator + UI)
 

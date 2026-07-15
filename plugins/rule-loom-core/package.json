@@ -35,8 +35,8 @@
   },
   "devDependencies": {
     "@types/lodash": "^4.14.202",
+    "js-yaml": "^5.2.1",
     "typescript": "^5.4.2",
-    "zod-to-json-schema": "^3.23.1",
-    "js-yaml": "^4.1.0"
+    "zod-to-json-schema": "^3.23.1"
   }
 }

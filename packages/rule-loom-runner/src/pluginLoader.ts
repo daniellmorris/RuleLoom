@@ -8,7 +8,7 @@ import https from "node:https";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import os from "node:os";
-import yaml from "js-yaml";
+import * as yaml from "js-yaml";
 import type { RuleLoomLogger } from "rule-loom-lib";
 import { registerInputPlugin, resetInputPlugins } from "./pluginApi.js";
 import type { ClosureDefinition } from "rule-loom-engine";

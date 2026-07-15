@@ -7,6 +7,7 @@ import PluginLibrary from '../components/PluginLibrary';
 import ShellHeader from '../components/ShellHeader';
 import DashboardEditor from '../components/PuckLayoutEditor';
 import DashboardList from '../components/DashboardList';
+import SimulatorPanel from '../components/SimulatorPanel';
 import type { UiPluginBlockDescriptor, UiPluginManifest } from '../types/uiPlugin';
 
 export interface RegisteredBlock {
@@ -46,6 +47,7 @@ const coreBlocks: RegisteredBlock[] = [
   { name: 'ImportExport', type: 'sidebar', pluginId: 'core', component: ImportExport },
   { name: 'Canvas', type: 'canvas', pluginId: 'core', component: Canvas },
   { name: 'Inspector', type: 'inspector', pluginId: 'core', component: Inspector },
+  { name: 'SimulatorPanel', type: 'inspector', pluginId: 'core', component: SimulatorPanel },
   { name: 'DashboardList', type: 'sidebar', pluginId: 'core', component: DashboardList },
 ];
 

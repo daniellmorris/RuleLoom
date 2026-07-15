@@ -9,6 +9,7 @@ Fresh, isolated UI surface for building orchestrated flows. This package does no
 - Drag-to-reposition nodes and drop new nodes from the palette onto the canvas.
 - Auto-layout button to tidy graph; imports auto-layout themselves.
 - Import/Export runner YAML (version/inputs/closures/flows[].steps with cases/otherwise); preserves branch conditions, closure list, and $call targets.
+- Run the current flow in a WebContainer-backed safe simulator with seeded JSON state, final-state output, and recorder traces.
 
 ## Scripts
 - `npm run dev --workspace rule-loom-ui-v2` – start Vite dev server (port 4173).
@@ -25,6 +26,7 @@ Fresh, isolated UI surface for building orchestrated flows. This package does no
 - The header now shows a page selector when multiple pages are defined.
 - A simple JSON-based dashboard/layout editor is available on the “Dashboard” page; it lets you tweak the Puck layout JSON and re-render live.
 - Table widgets support static JSON, HTTP endpoints, or a named RuleLoom flow as their data source. Flow sources POST to `/__ruleloom/run` by default and use `state.response.body`; configure a runner URL or response path when needed. The runner execution endpoint must be explicitly enabled. Enter its Bearer token in the dashboard header at runtime; the editor keeps it in memory and never writes it into dashboard YAML. Restrict the endpoint with `allowedFlows`.
+- The Browser simulator panel boots on demand. It supports the real RuleLoom engine, core closures, YAML flow/template closures, and traces. Inputs are represented by seeded state; external plugins, module closures, and side-effect capabilities are unavailable or fail closed. See [`docs/BROWSER_SIMULATOR.md`](../../docs/BROWSER_SIMULATOR.md).
 
 ## UI plugins
 - Host plugin sources live in `src/config/plugins.json` (GitHub repo + ref + manifest path). In dev you can reload via the header button or by editing the config (HMR will refetch).

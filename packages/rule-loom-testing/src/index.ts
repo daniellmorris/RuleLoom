@@ -1,6 +1,6 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import yaml from 'js-yaml';
+import * as yaml from 'js-yaml';
 import _ from 'lodash';
 import { z } from 'zod';
 import { assertSafeObject, assertSafePath, type ClosureDefinition, type ClosureHandler, type RecorderEvent } from 'rule-loom-engine';

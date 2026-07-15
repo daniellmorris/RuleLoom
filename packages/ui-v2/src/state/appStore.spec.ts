@@ -1,4 +1,4 @@
-import yaml from "js-yaml";
+import * as yaml from "js-yaml";
 import { beforeEach, describe, expect, it } from "vitest";
 import { useAppStore } from "./appStore";
 

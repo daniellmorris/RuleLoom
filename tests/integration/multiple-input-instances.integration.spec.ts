@@ -2,7 +2,7 @@ import fs from 'node:fs/promises';
 import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
-import yaml from 'js-yaml';
+import * as yaml from 'js-yaml';
 import supertest from 'supertest';
 import { describe, expect } from 'vitest';
 import { itHttp } from '../helpers/httpSkip.ts';

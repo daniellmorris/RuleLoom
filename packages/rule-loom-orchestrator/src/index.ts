@@ -39,6 +39,12 @@ export async function createOrchestrator(
 
   const app = express();
   app.use(morgan('combined'));
+  app.use((_req, res, next) => {
+    res.setHeader('Cross-Origin-Embedder-Policy', 'require-corp');
+    res.setHeader('Cross-Origin-Opener-Policy', 'same-origin');
+    res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin');
+    next();
+  });
 
   const registry = new RunnerRegistry(logger);
   const runnerStore = options.store ?? createRunnerStore(config.storage);

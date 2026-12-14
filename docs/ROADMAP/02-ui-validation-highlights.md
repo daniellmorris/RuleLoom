@@ -15,10 +15,10 @@ Inline validation reduces trial-and-error and prevents exporting invalid YAML. C
 - Optional toggle to show/hide validation overlays.
 
 ## Code Touchpoints
-- `packages/ui-v2/src/state/appStore.ts`: compute and store validation errors per node.
-- `packages/ui-v2/src/components/Canvas.tsx`: render error state.
-- `packages/ui-v2/src/components/Inspector.tsx`: show field-level hints.
-- `packages/ui-v2/src/state/catalogStore.ts`: ensure required info is available.
+- `packages/rule-loom-editor/src/state/appStore.ts`: compute and store validation errors per node.
+- `packages/rule-loom-editor/src/components/Canvas.tsx`: render error state.
+- `packages/rule-loom-editor/src/components/Inspector.tsx`: show field-level hints.
+- `packages/rule-loom-editor/src/state/catalogStore.ts`: ensure required info is available.
 
 ## Acceptance Criteria
 - Node missing a required param is visibly marked; tooltip lists missing keys.

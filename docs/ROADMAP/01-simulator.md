@@ -1,6 +1,6 @@
 # Simulator (input-aware flow simulation)
 
-**Status: Direct Rust WASM simulator implemented.** Closures declare capabilities, pure closures execute normally, side-effect closures require an explicit simulator, and simulation fails closed otherwise. `ui-v2` can now boot a bundled real engine in the browser, seed JSON state, run a flow, and show final state plus recorder events. Input-specific state builders, canvas heatmaps, browser-compatible plugin packaging, and a dedicated non-demo runner API/CLI remain.
+**Status: Direct Rust WASM simulator implemented.** Closures declare capabilities, pure closures execute normally, side-effect closures require an explicit simulator, and simulation fails closed otherwise. `rule-loom-editor` can now boot a bundled real engine in the browser, seed JSON state, run a flow, and show final state plus recorder events. Input-specific state builders, canvas heatmaps, browser-compatible plugin packaging, and a dedicated non-demo runner API/CLI remain.
 
 This is a WIP: I don't think the following is complete or even really what we want for this feature. But it's a start.
 
@@ -21,7 +21,7 @@ Simulating close to production logic finds config errors early and enables repea
 - `packages/rule-loom-engine`: new `simulate` entry + recorder hooks already present.
 - `packages/rule-loom-runner`: HTTP/CLI endpoints; pass `simulate` flag and recorder payload.
 - `packages/rule-loom-core`: inputs declare `simulationSchema` and optional `simulate` method.
-- `packages/ui-v2`: new Simulator panel; canvas overlay using trace.
+- `packages/rule-loom-editor`: new Simulator panel; canvas overlay using trace.
 - `docs`: describe schema additions and safe-side-effect policy.
 
 ## Acceptance Criteria

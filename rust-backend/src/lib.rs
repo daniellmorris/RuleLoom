@@ -29,6 +29,8 @@ pub use plugins::{ModuleRegistration, NativePlugins, PluginRegistration};
 #[cfg(not(target_arch = "wasm32"))]
 mod config;
 #[cfg(not(target_arch = "wasm32"))]
+mod project;
+#[cfg(not(target_arch = "wasm32"))]
 pub use config::{load_flow_config, load_flow_config_with_plugins};
 
 #[cfg(target_arch = "wasm32")]

@@ -23,7 +23,7 @@ services:
           ignore:
             - node_modules/
             - packages/*/dist/
-            - packages/ui-v2/generated/
+            - packages/rule-loom-editor/generated/
             - rust-backend/target/
   prometheus:
     image: prom/prometheus:latest

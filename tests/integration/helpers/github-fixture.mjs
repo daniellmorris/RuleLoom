@@ -52,6 +52,10 @@ export async function startGithubFixture() {
       response.setHeader('content-type', 'text/yaml');
       return response.end(versions.get(path === '/moving.yaml' ? current : githubCommits.first).entry);
     }
+    if (path === '/init-probe') {
+      response.setHeader('content-type', 'application/json');
+      return response.end(JSON.stringify({ ok: true }));
+    }
     if (path === '/advance') {
       current = githubCommits.second;
       return response.end('Fixture ref advanced');

@@ -1,0 +1,66 @@
+{
+  "id": "ui-plugin-sample",
+  "version": "0.1.0",
+  "blocks": [
+    {
+      "type": "sidebar",
+      "name": "SampleSidebarPanel",
+      "module": "packages/rule-loom-editor/examples/ui-plugin-sample/dist/plugin.js",
+      "spec": {
+        "slot": "primary",
+        "order": 10,
+        "export": "SampleSidebarPanel"
+      }
+    },
+    {
+      "type": "inspector",
+      "name": "SampleInspectorSection",
+      "module": "packages/rule-loom-editor/examples/ui-plugin-sample/dist/plugin.js",
+      "spec": {
+        "slot": "primary",
+        "order": 20,
+        "export": "SampleInspectorSection"
+      }
+    },
+    {
+      "type": "panel",
+      "name": "SampleRightRailPanel",
+      "module": "packages/rule-loom-editor/examples/ui-plugin-sample/dist/plugin.js",
+      "spec": {
+        "slot": "right",
+        "order": 30,
+        "export": "SampleRightRailPanel"
+      }
+    },
+    {
+      "type": "canvasOverlay",
+      "name": "SampleCanvasOverlay",
+      "module": "packages/rule-loom-editor/examples/ui-plugin-sample/dist/plugin.js",
+      "spec": {
+        "order": 10,
+        "export": "SampleCanvasOverlay"
+      }
+    },
+    {
+      "type": "validator",
+      "name": "SampleValidator",
+      "module": "packages/rule-loom-editor/examples/ui-plugin-sample/dist/plugin.js",
+      "spec": {
+        "export": "SampleValidator"
+      }
+    },
+    {
+      "type": "transformer",
+      "name": "SampleTransformer",
+      "module": "packages/rule-loom-editor/examples/ui-plugin-sample/dist/plugin.js",
+      "spec": {
+        "export": "SampleTransformer"
+      }
+    }
+  ],
+  "source": {
+    "repo": "daniellmorris/RuleLoom",
+    "ref": "main",
+    "entry": "packages/rule-loom-editor/examples/ui-plugin-sample/dist/plugin.js"
+  }
+}

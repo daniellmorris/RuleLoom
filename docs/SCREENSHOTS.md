@@ -1,2 +1,2 @@
-# Orchestrator UI screenshots
+# RuleLoom Editor screenshots
 

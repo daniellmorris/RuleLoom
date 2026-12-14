@@ -49,10 +49,10 @@ export async function importYaml(page, source) {
 }
 
 export async function createRunner(page, yaml, mount) {
-  await page.getByRole('button', { name: 'Add Runner' }).click();
-  const modal = page.getByRole('dialog', { name: 'Create Runner' });
+  await page.getByRole('button', { name: 'Add runner' }).click();
+  const modal = page.getByRole('dialog', { name: 'Add runner' });
   await modal.getByRole('textbox', { name: 'Configuration YAML' }).fill(yaml);
-  await modal.getByRole('textbox', { name: 'Base Path' }).fill(mount);
-  await modal.getByRole('button', { name: 'Create', exact: true }).click();
+  await modal.getByRole('textbox', { name: 'Base path' }).fill(mount);
+  await modal.getByRole('button', { name: 'Add runner', exact: true }).click();
   await modal.waitFor({ state: 'hidden' });
 }

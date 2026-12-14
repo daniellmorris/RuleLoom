@@ -3,11 +3,10 @@ use axum::http::{HeaderMap, Method, Request, StatusCode, Uri};
 use axum::response::Response;
 use std::path::{Path, PathBuf};
 use tower::ServiceExt;
-use tower_http::services::{ServeDir, ServeFile};
+use tower_http::services::ServeDir;
 
 pub(super) struct Assets {
     editor: Option<PathBuf>,
-    admin: Option<PathBuf>,
 }
 
 impl Assets {
@@ -31,8 +30,7 @@ impl Assets {
                 .find(|path| path.join("index.html").is_file())
         };
         Self {
-            editor: locate("ui-v2"),
-            admin: locate("rule-loom-orchestrator-ui"),
+            editor: locate("rule-loom-editor"),
         }
     }
 
@@ -46,28 +44,17 @@ impl Assets {
             return None;
         }
         let path = uri.path();
-        if let Some(admin) = &self.admin {
-            if let Some(suffix) = path.strip_prefix("/admin/") {
-                let suffix = format!("/{suffix}");
-                return match file(admin, method, &suffix, headers).await {
-                    Some(response) => Some(response),
-                    None => Some(
-                        ServeFile::new(admin.join("index.html"))
-                            .oneshot(request(method, "/", headers)?)
-                            .await
-                            .ok()?
-                            .map(Body::new),
-                    ),
-                };
-            }
-            if path == "/admin" {
-                return Some(axum::response::IntoResponse::into_response((
-                    StatusCode::MOVED_PERMANENTLY,
-                    [("location", "/admin/")],
-                )));
-            }
+        let editor = self.editor.as_deref()?;
+        if path == "/admin" {
+            return Some(axum::response::IntoResponse::into_response((
+                StatusCode::MOVED_PERMANENTLY,
+                [("location", "/admin/")],
+            )));
         }
-        file(self.editor.as_deref()?, method, path, headers).await
+        if path.starts_with("/admin/") {
+            return file(editor, method, "/", headers).await;
+        }
+        file(editor, method, path, headers).await
     }
 }
 

@@ -14,10 +14,24 @@ curl -fsS http://127.0.0.1:4100/echo \
   -H 'Content-Type: application/json' -d '{"message":"hello"}'
 ```
 
-Open <http://127.0.0.1:4100> for the editor or
-<http://127.0.0.1:4100/admin/> for the administration UI. Docker Compose
+Open <http://127.0.0.1:4100> for RuleLoom Editor. Use **Runners** to check
+health and manage releases. The legacy `/admin/` link opens **Runners**. Docker Compose
 stores runner configs in a volume. Set `RULE_LOOM_RUNNER_TOKEN` before using
 the example runner endpoint outside local development.
+
+### Deploy from the editor
+
+1. Open **Runners** to add a runner, check health, and inspect routes and
+   scheduled jobs. A runner can use editor YAML or a server-side config path.
+2. Edit the flow in **Editor** and click **Deploy**. Choose a runner if you have several.
+   Review the YAML changes and any resolved GitHub commits before applying.
+3. Use **Release history** on the runner to preview a rollback and restore
+   a prior revision.
+
+The editor asks for a server access token when the server requires one.
+
+For a standalone installation, use `rule-loom-backend serve runner.yaml`
+to start the runner’s own inputs. It does not require the management UI.
 
 ## Local development
 
@@ -53,8 +67,7 @@ workflow with its own standalone listeners, use
 | --- | --- |
 | [rust-backend](rust-backend/) | Engine, runner, orchestrator, native plugins and browser WASM entry point |
 | [plugins](plugins/) | Bundled plugin manifests for the Rust loader and editor |
-| [packages/ui-v2](packages/ui-v2/) | Visual YAML editor, plugin catalog and simulator |
-| [packages/rule-loom-orchestrator-ui](packages/rule-loom-orchestrator-ui/) | Administration UI |
+| [packages/rule-loom-editor](packages/rule-loom-editor/) | Visual YAML editor, simulator, runner targets, and deployments |
 | [tests/integration/configs](tests/integration/configs/) | YAML workflow and service fixtures |
 
 See [configuration](docs/CONFIGURATION.md), [architecture](docs/ARCHITECTURE.md),

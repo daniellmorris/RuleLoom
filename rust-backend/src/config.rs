@@ -25,7 +25,15 @@ pub fn load_flow_config_with_plugins(
 }
 
 pub(crate) fn load_config(path: &Path, native: &NativePlugins) -> Result<(Engine, Value), String> {
-    load_config_detailed(path, native).map_err(String::from)
+    let mut document = read_yaml(path, &format!("Runner config {}", path.display()))?;
+    let sources = crate::project::compose(path, &mut document)?;
+    let base = path.parent().unwrap_or_else(|| Path::new("."));
+    let (engine, document, _) =
+        load_release_config(document, base, native, None).map_err(String::from)?;
+    if let Some(sources) = sources {
+        crate::runner::validate_project_routes(&document, &sources)?;
+    }
+    Ok((engine, document))
 }
 
 #[derive(Debug)]
@@ -78,6 +86,9 @@ pub(crate) fn load_release_config(
     native: &NativePlugins,
     pins: Option<&GitHubPins>,
 ) -> Result<(Engine, Value, GitHubPins), ConfigError> {
+    if document.get("files").is_some() || document.get("httpRoutes").is_some() {
+        return Err("Multi-file projects must be loaded from disk by a standalone runner.".into());
+    }
     let mut engine = Engine::default();
     let mut resolved = GitHubPins::new();
     let secrets = crate::secrets::resolve(document.get("secrets"), base)?;

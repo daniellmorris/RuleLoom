@@ -104,9 +104,9 @@ For branch and tag refs, the loader checks the current commit, fetches a new arc
 
 The loader caches verified checkouts under `~/.rule-loom/plugins/rust-github`. Set `RULELOOM_PLUGIN_CACHE_DIR` to change the cache root. Archives may contain regular files and directories.
 
-### Plugin repositories (ui-v2 catalog)
+### Plugin repositories (rule-loom-editor catalog)
 
-`ui-v2` can load plugin catalogs from `ruleloom.plugins.yaml` / `.json` files hosted at a URL. Each entry points at a plugin manifest URL, and relative paths are resolved against the catalog URL.
+`rule-loom-editor` can load plugin catalogs from `ruleloom.plugins.yaml` / `.json` files hosted at a URL. Each entry points at a plugin manifest URL, and relative paths are resolved against the catalog URL.
 
 ```yaml
 version: 1
@@ -161,6 +161,62 @@ Docker stores that cache under the workspace volume by default. Release
 history captures runner YAML and GitHub archives. Files referenced outside
 GitHub, environment variables, external services, and local plugin binaries
 remain external dependencies.
+
+## Standalone projects with multiple YAML files
+
+Start the project with `rule-loom-backend serve path/to/runner.yaml`. The
+runner loads the files listed under `files` in order. Paths are relative to
+the root file and must stay inside its directory.
+
+`runner.yaml`:
+
+```yaml
+version: 1
+files:
+  - flows/lights.yaml
+  - flows/alerts.yaml
+plugins:
+  - { source: npm, name: rule-loom-core }
+  - { source: npm, name: rule-loom-plugin-http }
+inputs:
+  - type: http
+    id: web
+    config: { host: 127.0.0.1, port: 3000, basePath: /api }
+```
+
+`flows/lights.yaml`:
+
+```yaml
+flows:
+  - name: lights
+    steps:
+      - closure: core.respond
+        parameters: { body: lights }
+httpRoutes:
+  web:
+    - { method: POST, path: /lights, flow: lights }
+```
+
+`flows/alerts.yaml` can add another route under `httpRoutes.web`. Both files
+use the same socket and listener settings. Routes can share a path when
+their methods differ. Duplicate method and effective route patterns on one
+socket fail before any input starts. Diagnostics name both source files.
+Distinct listener addresses or ports allow independent sockets. The HTTP
+host defaults to `0.0.0.0`. Use a loopback address to keep a listener local.
+
+Included files can contain `flows`, declarative `closures`, `inputs`, and
+`httpRoutes`. Keep global settings, plugins, secrets, module closures,
+and shared listener definitions in the root. Existing single-file configs
+use the same command. Managed releases still receive a single YAML
+document.
+
+In the editor, use **Open project folder** to link a folder with a
+`runner.yaml` or `runner.yml` and its listed YAML files. Edit or simulate
+the assembled project as usual. **Save project files** writes changed
+files back to their original locations. The editor serializes edited YAML
+from the graph, so comments and formatting in rewritten files can change.
+Use **Import project folder** to work without write access and download
+edited files individually.
 
 ## `type: http`
 

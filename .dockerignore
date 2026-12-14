@@ -13,4 +13,4 @@ docs
 examples
 
 rust-backend/target
-packages/ui-v2/generated/wasm
+packages/rule-loom-editor/generated/wasm

@@ -4,7 +4,7 @@
 
 ## Executive summary
 
-RuleLoom has a capable engine, config-driven runner, plugin ecosystem, a chosen editor (`ui-v2`), an orchestrator, and meaningful integration coverage. Recent work filled many roadmap gaps, but it also expanded the trusted runtime surface faster than the repository's isolation, security, test, and release disciplines. Stabilization should precede more plugin or editor features.
+RuleLoom has a capable engine, config-driven runner, plugin ecosystem, a chosen editor (`rule-loom-editor`), an orchestrator, and meaningful integration coverage. Recent work filled many roadmap gaps, but it also expanded the trusted runtime surface faster than the repository's isolation, security, test, and release disciplines. Stabilization should precede more plugin or editor features.
 
 ## P0: security and isolation
 
@@ -90,10 +90,10 @@ RuleLoom has a capable engine, config-driven runner, plugin ecosystem, a chosen 
 - Publish a narrow typed plugin API, validate manifests with a schema, detect conflicts, apply import/export transformers, and expose plugin status controls.
 - Keep safe/declarative plugins separate from trusted executable plugins.
 
-### Consolidate on ui-v2 without removing features
+### Consolidate on rule-loom-editor without removing features
 
-- **Decision:** `ui-v2` is the strategic and default editor.
-- `rule-loom-orchestrator-ui` is a temporary legacy administration surface, not a competing editor. Keep it reachable under `/admin` until runner list/create/update/delete, health, routes, jobs, configuration editing, and visualization are available in `ui-v2`.
+- **Decision:** `rule-loom-editor` is the strategic and default editor.
+- Runner administration is available in the editor’s Runners view. The historical `/admin/` URL opens Runners.
 - Port those capabilities before deleting the legacy package. Share catalog/flow types and avoid implementing simulation, validation, and builder behavior twice.
 - Removing the duplicate `orchestrator-v2` specification removes no runtime feature. Retiring the legacy UI is gated on feature parity, so the roadmap does not intentionally remove user-facing capabilities.
 
@@ -134,7 +134,7 @@ RuleLoom has a capable engine, config-driven runner, plugin ecosystem, a chosen 
 - Upgrade remaining vulnerable dependencies where the fixes require compatible major-version work; keep audit output visible in CI.
 - Add a repository-wide lint/format baseline and generated-manifest drift check that is practical for contributors.
 - Finish input simulators, simulator UI, safe plugins, YAML-defined inputs, UI plugin controls/types, and editor consolidation.
-- Move the legacy orchestrator administration capabilities into `ui-v2`; do not remove the legacy UI until the parity checklist above is complete.
+- Move the legacy orchestrator administration capabilities into `rule-loom-editor`; do not remove the legacy UI until the parity checklist above is complete.
 - Keep optional Prisma providers isolated behind the storage contract; add provider-specific clients and migrations only when PostgreSQL/MySQL deployments are required.
 
 ## Definition of stabilized

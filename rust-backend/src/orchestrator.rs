@@ -81,6 +81,14 @@ impl Record {
         self.history.last().expect("runner has an active release")
     }
 
+    fn initialize(&self) -> Result<(), String> {
+        let background = self.background.lock().unwrap();
+        if let Some(runner) = &background.pending {
+            runner.start_mounted_init(&self.document)?;
+        }
+        Ok(())
+    }
+
     fn start_background(&self, metrics: &Arc<Mutex<Metrics>>) {
         let Ok(runtime) = tokio::runtime::Handle::try_current() else {
             return;
@@ -177,7 +185,11 @@ impl Orchestrator {
                 Some(&stored.site),
                 Some(stored.created_at),
                 snapshot,
-            ) {
+            )
+            .and_then(|record| {
+                record.initialize()?;
+                Ok(record)
+            }) {
                 Ok(mut record) => {
                     if snapshot.is_some() {
                         record.history = std::mem::take(&mut history);
@@ -230,6 +242,7 @@ impl Orchestrator {
                 }
                 let record = prepare(id, Config::Path(path), site, None)?;
                 unique(&records, &record, None)?;
+                record.initialize()?;
                 state.store.save(&record)?;
                 records.push(Arc::new(record));
             }
@@ -422,6 +435,9 @@ fn api_request(state: &App, method: &Method, path: &str, body: Value) -> Respons
         if let Err(message) = unique(&records, &record, None) {
             return api_error(409, &message);
         }
+        if let Err(message) = record.initialize() {
+            return runner_config_error(message.into());
+        }
         if let Err(message) = state.store.save(&record) {
             return api_error(500, &message);
         }
@@ -527,6 +543,9 @@ fn api_request(state: &App, method: &Method, path: &str, body: Value) -> Respons
             replacement.history = history;
             let mut records = state.records.lock().unwrap();
             if let Err(message) = unique(&records, &replacement, Some(id)) { return api_error(409, &message); }
+            if let Err(message) = replacement.initialize() {
+                return runner_config_error(message.into());
+            }
             if let Err(message) = state.store.save(&replacement) { return api_error(500, &message); }
             let result = summary(&replacement, true);
             if let Some(record) = records.iter_mut().find(|record| record.id == id) {

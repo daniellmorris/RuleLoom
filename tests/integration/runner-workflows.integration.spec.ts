@@ -6,8 +6,8 @@ import { createInterface } from 'node:readline';
 import { fileURLToPath } from 'node:url';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { dump, load } from 'js-yaml';
-import init, { simulate } from '../../packages/ui-v2/generated/wasm/ruleloom.js';
-import { prepareBrowserSimulation } from '../../packages/ui-v2/src/utils/simulationConfig';
+import init, { simulate } from '../../packages/rule-loom-editor/generated/wasm/ruleloom.js';
+import { prepareBrowserSimulation } from '../../packages/rule-loom-editor/src/utils/simulationConfig';
 import { githubCommits, githubPlugin, startGithubFixture } from './helpers/github-fixture.mjs';
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
@@ -148,7 +148,7 @@ describe('runner admin workflow contracts', () => {
     expect(mismatched.body.message).toMatch(/Integrity mismatch/);
     expect((await call('/github/version')).body).toEqual({ version: 'second' });
 
-    const binary = await readFile(new URL('../../packages/ui-v2/generated/wasm/ruleloom_bg.wasm', import.meta.url));
+    const binary = await readFile(new URL('../../packages/rule-loom-editor/generated/wasm/ruleloom_bg.wasm', import.meta.url));
     await init({ module_or_path: binary });
     const preview = (plugin: typeof githubPlugin & { integrity?: string }) => prepareBrowserSimulation({
       config: config(plugin), flow: 'version', state: {}, apiBase: origin + '/api',

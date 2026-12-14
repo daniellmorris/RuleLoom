@@ -27,7 +27,7 @@
 
 ## Commit & Pull Requests
 - Use concise, imperative commit subjects (e.g., “Add closures tab”, “Fix Slack plugin auth”) and keep body wrapped at ~72 chars when needed.
-- For PRs: include a short summary, linked issue/ticket, testing notes (`npm run test`, `npm run test:integration`), and screenshots for UI changes (`rule-loom-orchestrator-ui` / `ui-v2`).
+- For PRs: include a short summary, linked issue/ticket, testing notes (`npm run test`, `npm run test:integration`), and screenshots for `rule-loom-editor` changes.
 - Highlight schema or migration changes and any new environment variables (e.g., `RULE_LOOM_DATABASE_URL`) in the description.
 
 ## Security & Configuration Tips

@@ -1,0 +1,8 @@
+flows:
+  - name: lights
+    steps:
+      - closure: core.respond
+        parameters: { body: lights }
+httpRoutes:
+  web:
+    - { method: POST, path: /devices/:device, flow: lights }

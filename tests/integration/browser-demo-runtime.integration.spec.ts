@@ -1,10 +1,10 @@
 import { readFile } from 'node:fs/promises';
 import { beforeAll, describe, expect, it } from 'vitest';
-import init, { simulate } from '../../packages/ui-v2/generated/wasm/ruleloom.js';
-import type { BrowserSimulationResult } from '../../packages/ui-v2/src/utils/wasmSimulator';
+import init, { simulate } from '../../packages/rule-loom-editor/generated/wasm/ruleloom.js';
+import type { BrowserSimulationResult } from '../../packages/rule-loom-editor/src/utils/wasmSimulator';
 
 beforeAll(async () => {
-  const binary = await readFile(new URL('../../packages/ui-v2/generated/wasm/ruleloom_bg.wasm', import.meta.url));
+  const binary = await readFile(new URL('../../packages/rule-loom-editor/generated/wasm/ruleloom_bg.wasm', import.meta.url));
   await init({ module_or_path: binary });
 });
 

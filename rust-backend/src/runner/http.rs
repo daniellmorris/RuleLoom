@@ -19,7 +19,7 @@ pub(super) struct HttpService {
 }
 
 pub(super) struct HttpInput {
-    pub port: u16,
+    pub address: std::net::SocketAddr,
     base: String,
     config: Object,
     id: Option<String>,
@@ -39,6 +39,16 @@ impl HttpInput {
         &self.base
     }
 
+    pub(super) fn route_signatures(&self) -> impl Iterator<Item = (&str, &str, &str)> {
+        self.routes.iter().map(|route| {
+            (
+                route.method.as_str(),
+                route.path.signature.as_str(),
+                route.definition["path"].as_str().unwrap_or_default(),
+            )
+        })
+    }
+
     pub fn parse(input: &Value, namespace: Option<&str>) -> Result<Self, String> {
         let config = input
             .get("config")
@@ -52,6 +62,14 @@ impl HttpInput {
                 .ok_or("Invalid HTTP input port.")?,
             None => 3000,
         };
+        let host = match config.get("host") {
+            Some(host) => host
+                .as_str()
+                .and_then(|host| host.parse::<std::net::IpAddr>().ok())
+                .ok_or("HTTP input host must be an IPv4 or IPv6 address.")?,
+            None => std::net::Ipv4Addr::UNSPECIFIED.into(),
+        };
+        let address = std::net::SocketAddr::new(host, port);
         let base = format!(
             "{}{}",
             prefix(namespace),
@@ -107,7 +125,7 @@ impl HttpInput {
             .get("bodyLimit")
             .map_or(Ok(1024 * 1024), parse_limit)?;
         Ok(Self {
-            port,
+            address,
             base,
             config,
             routes,
@@ -489,6 +507,7 @@ fn cors(
 }
 
 struct RoutePath {
+    signature: String,
     pattern: regress::Regex,
     keys: Vec<String>,
 }
@@ -500,12 +519,16 @@ impl RoutePath {
                 .expect("valid route token regex")
         });
         let mut pattern = String::from("^");
+        let mut signature = String::from("^");
         let mut keys = Vec::new();
         let mut cursor = 0;
         let mut wildcard = 0;
         let path = path.strip_suffix('/').unwrap_or(path);
         for token in TOKEN.find_iter(path) {
-            pattern.push_str(&path[cursor..token.start()]);
+            let literal = &path[cursor..token.start()];
+            pattern.push_str(literal);
+            signature.push_str(&literal.to_lowercase());
+            let token_offset = pattern.len();
             let text = &path[token.range()];
             let capture = |index| token.group(index).map(|range| &path[range]);
             if let Some(name) = capture(2) {
@@ -541,13 +564,20 @@ impl RoutePath {
                     _ => pattern.push_str(text),
                 }
             }
+            signature.push_str(&pattern[token_offset..]);
             cursor = token.end();
         }
         pattern.push_str(&path[cursor..]);
         pattern.push_str("/?$");
+        signature.push_str(&path[cursor..].to_lowercase());
+        signature.push_str("/?$");
         let pattern = regress::Regex::with_flags(&pattern, "i")
             .map_err(|error| format!("Invalid HTTP route pattern: {error}"))?;
-        Ok(Self { pattern, keys })
+        Ok(Self {
+            signature,
+            pattern,
+            keys,
+        })
     }
 
     fn parameters(&self, path: &str) -> Option<Object> {

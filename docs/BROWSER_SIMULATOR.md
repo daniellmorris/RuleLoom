@@ -12,7 +12,7 @@ generator:
 ```sh
 rustup target add wasm32-unknown-unknown
 cargo install wasm-bindgen-cli --version 0.2.130 --locked
-npm run dev --workspace rule-loom-ui-v2
+npm run dev --workspace rule-loom-editor
 ```
 
 Open <http://localhost:4173>, choose **Load example** in **Browser

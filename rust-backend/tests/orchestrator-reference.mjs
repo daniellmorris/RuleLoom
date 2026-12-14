@@ -238,8 +238,9 @@ try {
       assert.equal(assets.rangeStatus, 206);
       assert.equal(assets.adminStatus, 200);
       assert.equal(assets.adminNestedStatus, 200);
-      assert.equal(assets.adminNestedHash, assets.adminHash);
-      const html = await readFile(new URL('../../packages/ui-v2/dist/index.html', import.meta.url));
+      assert.equal(assets.adminNestedHash, assets.hash);
+      assert.equal(assets.adminHash, assets.hash);
+      const html = await readFile(new URL('../../packages/rule-loom-editor/dist/index.html', import.meta.url));
       assert.equal(assets.hash, createHash('sha256').update(html).digest('hex'));
       delete actual.assets;
     }

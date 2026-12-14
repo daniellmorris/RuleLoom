@@ -18,7 +18,7 @@ FROM node:20-bookworm-slim AS build
 WORKDIR /app
 ENV CI=true
 COPY . .
-COPY --from=wasm /wasm /app/packages/ui-v2/generated/wasm
+COPY --from=wasm /wasm /app/packages/rule-loom-editor/generated/wasm
 RUN npm ci
 RUN RULELOOM_PREBUILT_WASM=1 npm run build
 
@@ -33,8 +33,7 @@ RUN apt-get update \
   && rm -rf /var/lib/apt/lists/* \
   && mkdir -p /app/workspace
 COPY --from=backend /app/rust-backend/target/release/rule-loom-backend /usr/local/bin/rule-loom-backend
-COPY --from=build /app/packages/ui-v2/dist /app/packages/ui-v2/dist
-COPY --from=build /app/packages/rule-loom-orchestrator-ui/dist /app/packages/rule-loom-orchestrator-ui/dist
+COPY --from=build /app/packages/rule-loom-editor/dist /app/packages/rule-loom-editor/dist
 COPY plugins /app/plugins
 COPY docker/orchestrator.yaml docker/runner.yaml /app/config/
 EXPOSE 4100

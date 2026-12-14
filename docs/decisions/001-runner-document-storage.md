@@ -6,7 +6,7 @@ Accepted.
 
 ## Context
 
-`ui-v2` edits one runner configuration document at a time, while the orchestrator provides the multi-runner management boundary. Requiring a database for this workflow makes local use, Docker deployment, Git-based workflows, and browser-hosted demonstrations more complicated than the underlying problem requires.
+`rule-loom-editor` edits one runner configuration document at a time, while the orchestrator provides the multi-runner management boundary. Requiring a database for this workflow makes local use, Docker deployment, Git-based workflows, and browser-hosted demonstrations more complicated than the underlying problem requires.
 
 The management API still needs a consistent persistence contract, safe concurrent updates, and a path to database-backed deployments.
 

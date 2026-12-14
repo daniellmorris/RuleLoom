@@ -42,7 +42,7 @@ impl Runner {
         config: &Value,
         mounted: bool,
     ) -> Result<Self, String> {
-        let mut groups: BTreeMap<u16, Vec<HttpInput>> = BTreeMap::new();
+        let mut groups: BTreeMap<SocketAddr, Vec<HttpInput>> = BTreeMap::new();
         let mut listeners = Vec::new();
         let mut jobs = Vec::new();
         let mut sockets = Vec::new();
@@ -62,10 +62,15 @@ impl Runner {
                 Some("http" | "init") if mounted => {}
                 Some("http") if engine.closures.has_input("http") => {
                     let input = HttpInput::parse(input, namespace)?;
-                    if input.port == 0 {
-                        listeners.push(bind(&engine, metadata.clone(), 0, vec![input])?);
+                    if input.address.port() == 0 {
+                        listeners.push(bind(
+                            &engine,
+                            metadata.clone(),
+                            input.address,
+                            vec![input],
+                        )?);
                     } else {
-                        groups.entry(input.port).or_default().push(input);
+                        groups.entry(input.address).or_default().push(input);
                     }
                 }
                 Some("init") if engine.closures.has_input("init") => {
@@ -98,8 +103,8 @@ impl Runner {
                 None => return Err("Input requires a type.".into()),
             }
         }
-        for (port, inputs) in groups {
-            listeners.push(bind(&engine, metadata.clone(), port, inputs)?);
+        for (address, inputs) in groups {
+            listeners.push(bind(&engine, metadata.clone(), address, inputs)?);
         }
         Ok(Self {
             engine,
@@ -111,6 +116,18 @@ impl Runner {
             services,
             custom_inputs,
         })
+    }
+
+    pub(crate) fn start_mounted_init(&self, config: &Value) -> Result<(), String> {
+        if let Some(inputs) = config.get("inputs").and_then(Value::as_array) {
+            for input in inputs
+                .iter()
+                .filter(|input| input["type"].as_str() == Some("init"))
+            {
+                start_init(&self.engine, input)?;
+            }
+        }
+        Ok(())
     }
 
     pub fn addresses(&self) -> Result<Vec<SocketAddr>, String> {
@@ -178,6 +195,45 @@ impl Runner {
     }
 }
 
+pub(crate) fn validate_project_routes(
+    document: &Value,
+    sources: &crate::project::RouteSources,
+) -> Result<(), String> {
+    let namespace = document.get("namespace").and_then(Value::as_str);
+    let mut seen = BTreeMap::new();
+    let mut bindings = BTreeMap::new();
+    for (index, input) in document["inputs"].as_array().unwrap().iter().enumerate() {
+        if input["type"].as_str() != Some("http") {
+            continue;
+        }
+        let parsed = HttpInput::parse(input, namespace)
+            .map_err(|error| format!("HTTP input {}: {error}", input["id"]))?;
+        let listener = (
+            parsed.address,
+            (parsed.address.port() == 0).then_some(index),
+        );
+        for (route, (method, signature, path)) in parsed.route_signatures().enumerate() {
+            let source = &sources[index][route];
+            let key = (listener, method.to_owned(), signature.to_owned());
+            if let Some(previous) = seen.insert(key, source) {
+                return Err(format!(
+                    "Duplicate HTTP route {method} {path} on {}: {previous} and {source}.",
+                    parsed.address
+                ));
+            }
+        }
+        if parsed.address.port() != 0 {
+            if let Some(previous) = bindings.insert(parsed.address, &input["id"]) {
+                return Err(format!(
+                    "HTTP inputs {} and {previous} share {}. Define one listener and attach routes with httpRoutes.",
+                    input["id"], parsed.address
+                ));
+            }
+        }
+    }
+    Ok(())
+}
+
 pub(crate) fn mounted_http(
     engine: Arc<Engine>,
     config: &Value,
@@ -191,7 +247,9 @@ pub(crate) fn mounted_http(
                 Some("http") if engine.closures.has_input("http") => {
                     inputs.push(HttpInput::parse(input, namespace)?)
                 }
-                Some("init") if engine.closures.has_input("init") => start_init(&engine, input)?,
+                Some("init") if engine.closures.has_input("init") => {
+                    init_triggers(input)?;
+                }
                 Some("http" | "init") => {
                     return Err("Mounted runner is missing its input plugin.".into())
                 }
@@ -217,11 +275,11 @@ pub(crate) fn mounted_http(
 fn bind(
     engine: &Arc<Engine>,
     metadata: Option<Value>,
-    port: u16,
+    address: SocketAddr,
     inputs: Vec<HttpInput>,
 ) -> Result<(TcpListener, HttpService), String> {
-    let listener = TcpListener::bind(("0.0.0.0", port))
-        .map_err(|error| format!("HTTP input port {port}: {error}"))?;
+    let listener =
+        TcpListener::bind(address).map_err(|error| format!("HTTP input {address}: {error}"))?;
     listener
         .set_nonblocking(true)
         .map_err(|error| error.to_string())?;
@@ -236,26 +294,35 @@ fn bind(
 }
 
 fn start_init(engine: &Engine, input: &Value) -> Result<(), String> {
+    for (flow, state, runtime) in init_triggers(input)? {
+        engine.execute(flow, state, runtime)?;
+    }
+    Ok(())
+}
+
+fn init_triggers(input: &Value) -> Result<Vec<(&str, Object, Object)>, String> {
     let triggers = input
         .get("triggers")
         .and_then(Value::as_array)
         .filter(|triggers| !triggers.is_empty())
         .ok_or("Init input requires triggers.")?;
-    for trigger in triggers {
-        let flow = trigger
-            .get("flow")
-            .and_then(Value::as_str)
-            .ok_or("Init trigger requires a flow.")?;
-        let object = |key| -> Result<Object, String> {
-            match trigger.get(key) {
-                None | Some(Value::Null) => Ok(Object::new()),
-                Some(value) => value
-                    .as_object()
-                    .cloned()
-                    .ok_or_else(|| format!("Init trigger {key} must be an object.")),
-            }
-        };
-        engine.execute(flow, object("initialState")?, object("runtime")?)?;
-    }
-    Ok(())
+    triggers
+        .iter()
+        .map(|trigger| {
+            let flow = trigger
+                .get("flow")
+                .and_then(Value::as_str)
+                .ok_or("Init trigger requires a flow.")?;
+            let object = |key| -> Result<Object, String> {
+                match trigger.get(key) {
+                    None | Some(Value::Null) => Ok(Object::new()),
+                    Some(value) => value
+                        .as_object()
+                        .cloned()
+                        .ok_or_else(|| format!("Init trigger {key} must be an object.")),
+                }
+            };
+            Ok((flow, object("initialState")?, object("runtime")?))
+        })
+        .collect()
 }

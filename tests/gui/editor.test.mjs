@@ -14,6 +14,8 @@ test('edits nested object inputs in the inspector and preserves them after reimp
   const fit = () => page.getByRole('button', { name: 'Fit graph' }).click();
 
   await page.goto(origin, { waitUntil: 'domcontentloaded' });
+  assert.equal(await page.title(), 'RuleLoom Editor');
+  await page.locator('header.topbar').getByText('RuleLoom Editor', { exact: true }).waitFor();
   await importYaml(page, source);
   await page.getByText('Imported YAML', { exact: true }).waitFor();
   await fit();
@@ -202,5 +204,81 @@ test('deletes one of two new init triggers and opens Simulator from the desktop 
   assert.equal(await simulatorButton.getAttribute('aria-expanded'), 'false');
   await simulatorButton.click();
   await page.getByRole('region', { name: 'Browser simulator' }).waitFor();
+  assert.deepEqual(errors, []);
+});
+
+test('imports a project folder, simulates a flow from a fragment, and edits that file', { timeout: 60_000 }, async (t) => {
+  const { origin } = await startRunner(t);
+  const { page, errors } = await openChrome(t);
+  await page.goto(origin, { waitUntil: 'domcontentloaded' });
+  const folder = new URL('../integration/configs/multi-yaml/', import.meta.url);
+  await page.locator('input[webkitdirectory]').setInputFiles(decodeURIComponent(folder.pathname));
+  await page.getByText('Opened 3 project files', { exact: true }).waitFor();
+  await page.getByRole('combobox', { name: 'Active flow' }).selectOption({ label: 'alerts' });
+  await page.getByRole('button', { name: 'Fit graph' }).click();
+  await page.locator('[data-node-id]').filter({ has: page.getByText('core.respond', { exact: true }) }).click();
+  const inspector = page.locator('#editor-inspector');
+  const body = inspector.getByLabel('body', { exact: true });
+  await body.fill('"revised alert"');
+  await inspector.getByRole('button', { name: 'Apply body' }).click();
+
+  await page.getByLabel('Project file', { exact: true }).selectOption('flows/alerts.yaml');
+  await page.getByText('Preview selected YAML', { exact: true }).click();
+  const yaml = load(await page.getByLabel('Selected project YAML').inputValue());
+  assert.equal(yaml.flows[0].steps[0].parameters.body, 'revised alert');
+  assert.deepEqual(Object.keys(yaml.httpRoutes), ['web', 'private']);
+  await page.getByRole('button', { name: 'Simulator', exact: true }).click();
+  const simulator = page.getByRole('region', { name: 'Browser simulator' });
+  await simulator.getByLabel('Flow', { exact: true }).selectOption('alerts');
+  await simulator.getByRole('button', { name: 'Run safely' }).click();
+  await simulator.locator('.simulator-results pre').filter({ hasText: 'revised alert' }).waitFor();
+  assert.deepEqual(errors, []);
+});
+
+test('saves only changed YAML files through a linked project folder', { timeout: 60_000 }, async (t) => {
+  const { origin } = await startRunner(t);
+  const { page, errors } = await openChrome(t);
+  const paths = ['runner.yaml', 'flows/lights.yaml', 'flows/alerts.yaml'];
+  const initial = Object.fromEntries(await Promise.all(paths.map(async (path) => [
+    path, await readFile(new URL(`../integration/configs/multi-yaml/${path}`, import.meta.url), 'utf8'),
+  ])));
+  await page.addInitScript((contents) => {
+    const writes = [];
+    const directory = (prefix = '') => ({
+      async getDirectoryHandle(name) { return directory(prefix + name + '/'); },
+      async getFileHandle(name) {
+        const path = prefix + name;
+        if (!(path in contents)) throw new DOMException('Missing file', 'NotFoundError');
+        return {
+          async getFile() { return new File([contents[path]], name); },
+          async createWritable() {
+            let draft;
+            return {
+              async write(text) { draft = text; },
+              async close() { contents[path] = draft; writes.push(path); },
+              async abort() {},
+            };
+          },
+        };
+      },
+    });
+    window.showDirectoryPicker = async () => directory();
+    window.projectTest = { contents, writes };
+  }, initial);
+  await page.goto(origin, { waitUntil: 'domcontentloaded' });
+  await page.getByRole('button', { name: 'Open project folder', exact: true }).click();
+  await page.getByText('Opened 3 project files', { exact: true }).waitFor();
+  await page.getByRole('button', { name: 'Fit graph' }).click();
+  await page.locator('[data-node-id]').filter({ has: page.getByText('core.respond', { exact: true }) }).click();
+  const inspector = page.locator('#editor-inspector');
+  await inspector.getByLabel('body', { exact: true }).fill('"updated lights"');
+  await inspector.getByRole('button', { name: 'Apply body' }).click();
+  await page.getByRole('button', { name: 'Save project files' }).click();
+  await page.getByText('Saved 1 project file', { exact: true }).waitFor();
+  const saved = await page.evaluate(() => window.projectTest);
+  assert.deepEqual(saved.writes, ['flows/lights.yaml']);
+  assert.equal(saved.contents['runner.yaml'], initial['runner.yaml']);
+  assert.equal(saved.contents['flows/alerts.yaml'], initial['flows/alerts.yaml']);
+  assert.equal(load(saved.contents['flows/lights.yaml']).flows[0].steps[0].parameters.body, 'updated lights');
   assert.deepEqual(errors, []);
 });

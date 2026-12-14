@@ -13,7 +13,7 @@
     "test": "npm run test:all",
     "test:all": "npm run test:workspaces && npm run test:integration && npm run test:backend",
     "test:workspaces": "npm run test --workspaces --if-present",
-    "pretest:integration": "npm run build:wasm --workspace rule-loom-ui-v2 && cargo build --locked --manifest-path rust-backend/Cargo.toml --bin rule-loom-backend",
+    "pretest:integration": "npm run build:wasm --workspace rule-loom-editor && cargo build --locked --manifest-path rust-backend/Cargo.toml --bin rule-loom-backend",
     "test:integration": "vitest run --config vitest.config.ts",
     "test:backend": "cargo test --locked --manifest-path rust-backend/Cargo.toml",
     "check": "npm run build && npm test && git diff --check",

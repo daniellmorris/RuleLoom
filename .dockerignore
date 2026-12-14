@@ -5,10 +5,12 @@ packages/**/node_modules
 **/*.tsbuildinfo
 coverage
 .ruleloom
-prisma/.ruleloom
 .git
 .env
 .env.*
 tests
 docs
 examples
+
+rust-backend/target
+packages/ui-v2/generated/wasm

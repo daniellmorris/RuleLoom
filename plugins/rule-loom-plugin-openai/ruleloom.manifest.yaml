@@ -21,3 +21,12 @@ closures:
         - name: temperature
           type: number
           required: false
+        - name: tools
+          type: array
+          description: OpenAI tool definitions.
+        - name: tool_choice
+          type: any
+          description: Tool selection mode or named tool.
+        - name: parallel_tool_calls
+          type: boolean
+          description: Allow parallel tool calls.

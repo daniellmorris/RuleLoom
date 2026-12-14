@@ -88,6 +88,10 @@ body {
   margin-left: auto;
 }
 
+.selector-row .button {
+  white-space: nowrap;
+}
+
 #root {
   height: 100vh;
   min-height: 100vh;
@@ -143,9 +147,38 @@ body {
 
 .canvas-area {
   grid-area: canvas;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
   padding: 12px;
   min-height: 0;
   overflow: hidden;
+}
+
+.canvas-workspace {
+  flex: 1;
+  min-height: 0;
+}
+
+.simulator-toggle {
+  flex-shrink: 0;
+}
+
+.simulator-workspace {
+  max-height: 45%;
+  min-height: 0;
+  overflow: auto;
+}
+
+.app-shell[data-simulator-open="false"] .simulator-workspace {
+  display: none;
+}
+
+.trace-step {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  text-align: left;
 }
 
 .inspector-rail {
@@ -221,6 +254,10 @@ body {
   border: 1px solid var(--panel-border);
   background: rgba(255, 255, 255, 0.04);
   color: var(--text);
+}
+
+select.input {
+  color-scheme: dark;
 }
 
 .stack {
@@ -440,16 +477,6 @@ body {
   flex: 1;
 }
 
-.simulator-link {
-  align-self: flex-start;
-  border: 0;
-  padding: 0;
-  color: var(--accent);
-  background: transparent;
-  cursor: pointer;
-  font-size: 12px;
-}
-
 .simulator-message {
   border: 1px solid var(--panel-border);
   border-radius: 10px;
@@ -530,7 +557,176 @@ body {
   color: var(--danger);
 }
 
+.simulator-trace .trace-error-message {
+  grid-column: 1 / -1;
+  overflow-wrap: anywhere;
+}
+
 .simulator-notes {
   padding-left: 18px;
   margin-top: 8px;
+}
+
+.compact-panels {
+  display: none;
+}
+
+@media (max-width: 1100px) {
+  .app-shell {
+    height: 100dvh;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto auto minmax(0, 1fr);
+    grid-template-areas: "header" "panels" "workspace";
+  }
+
+  .app-shell[data-has-panel-nav="false"] {
+    grid-template-rows: auto minmax(0, 1fr);
+    grid-template-areas: "header" "workspace";
+  }
+
+  .topbar,
+  .selector-row {
+    flex-wrap: wrap;
+  }
+
+  .topbar {
+    min-width: 0;
+    gap: 8px;
+    padding: 8px 12px;
+  }
+
+  .selector-row {
+    margin-left: 0;
+  }
+
+  .selector-row .input {
+    min-width: 0;
+    max-width: 100%;
+  }
+
+  .compact-panels {
+    grid-area: panels;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    padding: 6px 12px;
+    border-bottom: 1px solid var(--panel-border);
+  }
+
+  .compact-panels [aria-pressed="true"] {
+    color: var(--accent);
+    border-color: var(--accent);
+  }
+
+  .app-shell > :is(.sidebar, .canvas-area, .inspector-rail) {
+    grid-area: workspace;
+    min-width: 0;
+  }
+
+  .app-shell:not([data-compact-panel="sidebar"]) > .sidebar,
+  .app-shell:not([data-compact-panel="canvas"], [data-compact-panel="simulator"]) > .canvas-area,
+  .app-shell:not([data-compact-panel="inspector"]) > .inspector-rail {
+    display: none;
+  }
+
+  .simulator-toggle,
+  .app-shell:not([data-compact-panel="simulator"]) .simulator-workspace,
+  .app-shell[data-compact-panel="simulator"] .canvas-workspace {
+    display: none;
+  }
+
+  .app-shell[data-compact-panel="simulator"] .simulator-workspace {
+    display: block;
+    flex: 1;
+    max-height: none;
+  }
+}
+
+@media (max-width: 480px) {
+  .selector-row .input {
+    flex: 1 0 100%;
+  }
+}
+
+.dashboard-page {
+  display: grid;
+  grid-template-columns: 320px minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr);
+  gap: 12px;
+  height: 100dvh;
+  padding: 12px;
+}
+
+.dashboard-header {
+  grid-column: 1 / -1;
+}
+
+.dashboard-header,
+.dashboard-content-toolbar {
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+}
+
+.dashboard-header-actions {
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.dashboard-token {
+  width: 220px;
+  max-width: 100%;
+}
+
+.dashboard-sidebar,
+.dashboard-content {
+  min-width: 0;
+  overflow: auto;
+  overflow-wrap: anywhere;
+}
+
+.dashboard-list-item,
+.dashboard-list-item-actions {
+  flex-wrap: wrap;
+}
+
+.dashboard-list-item-copy {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 110px;
+  min-width: 0;
+}
+
+.dashboard-list-item-actions {
+  gap: 6px;
+}
+
+.dashboard-list-item-actions button {
+  white-space: nowrap;
+}
+
+@media (max-width: 680px) {
+  .dashboard-page {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto auto minmax(220px, 1fr);
+    overflow-y: auto;
+  }
+
+  .dashboard-sidebar {
+    max-height: 240px;
+  }
+}
+
+@media (max-width: 480px) {
+  .canvas-overview {
+    display: none;
+  }
+}
+
+.parameter-help {
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.4;
 }

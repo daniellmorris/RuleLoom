@@ -1,0 +1,18 @@
+version: 1
+closures:
+  - type: template
+    name: emit-summary
+    template: respond
+    status: 201
+    body:
+      summary: ${state.label}
+      date: ${state.shipAt}
+flows:
+  - name: date-template
+    steps:
+      - closure: core.date-add
+        assign: shipAt
+        parameters: { date: '2024-01-31T00:00:00.000Z', amount: 1, unit: month }
+      - closure: core.assign
+        parameters: { target: label, value: 'Shipping ${state.input.item}' }
+      - closure: emit-summary

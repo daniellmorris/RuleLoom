@@ -138,3 +138,21 @@ describe("validateApp", () => {
     expect(result.byNodeId["branch-1"].find((issue) => issue.field === "cases[0].when")?.kind).toBe("missing-connection");
   });
 });
+
+it("accepts local closure calls while annotating duplicate input IDs per trigger", () => {
+  const result = validateApp({
+    flows: [
+      { name: "first", steps: [{ closure: "greet", $meta: { id: "call" } }] },
+      { name: "second", steps: [] },
+    ],
+    closures: [{ name: "greet", type: "flow", steps: [] }],
+    inputs: [
+      { type: "http", id: "shared", triggers: [{ flow: "first", $meta: { id: "public" } }] },
+      { type: "http", id: "shared", triggers: [{ flow: "second", $meta: { id: "partner" } }] },
+      { type: "scheduler", id: "shared", triggers: [{ flow: "first", $meta: { id: "schedule" } }] },
+    ],
+  }, {});
+  expect(result.issues.map(({ nodeId, kind, field }) => [nodeId, kind, field])).toEqual([
+    ["public", "invalid-input-id", "id"], ["partner", "invalid-input-id", "id"],
+  ]);
+});

@@ -1,0 +1,37 @@
+version: 1
+plugins:
+  - { source: file, path: ../../../../plugins/rule-loom-core }
+  - { source: file, path: ../../../../plugins/rule-loom-plugin-http }
+inputs:
+  - type: http
+    id: public
+    triggers:
+      - { method: get, path: /classify, flow: multi-input-branch, $meta: { id: public-trigger } }
+      - { method: get, path: /status, flow: heartbeat, $meta: { id: status-trigger } }
+  - type: http
+    id: partner
+    config: { basePath: /partner }
+    triggers:
+      - { method: get, path: /classify, flow: multi-input-branch, $meta: { id: partner-trigger } }
+flows:
+  - name: multi-input-branch
+    steps:
+      - type: branch
+        $meta: { id: classify-branch }
+        cases:
+          - when:
+              - { closure: core.equals, parameters: { left: '${state.request.query.tier}', right: gold } }
+            then:
+              - { closure: core.assign, parameters: { target: category, value: premium } }
+          - when:
+              - { closure: core.equals, parameters: { left: '${state.request.query.tier}', right: silver } }
+            then:
+              - { closure: core.assign, parameters: { target: category, value: standard } }
+        otherwise:
+          - { closure: core.assign, parameters: { target: category, value: visitor } }
+      - closure: core.respond
+        parameters:
+          body: { category: '${state.category}', input: '${state.inputId}' }
+  - name: heartbeat
+    steps:
+      - { closure: core.respond, parameters: { body: { up: true } } }

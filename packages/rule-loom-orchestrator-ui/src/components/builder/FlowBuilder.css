@@ -1,0 +1,55 @@
+.builder-container {
+  container-type: inline-size;
+}
+
+.builder-layout,
+.builder-editor {
+  display: grid;
+  align-items: start;
+  gap: var(--mantine-spacing-md);
+}
+
+.builder-layout {
+  grid-template-columns: minmax(0, 240px) minmax(0, 1fr);
+}
+
+.builder-editor {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 320px);
+}
+
+.builder-workspace,
+.builder-inspector {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.builder-graph {
+  height: max(620px, calc(100dvh - 320px));
+  min-width: 0;
+  border: 1px solid var(--mantine-color-dark-5);
+  border-radius: 12px;
+}
+
+@container (max-width: 960px) {
+  .builder-editor {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .builder-graph {
+    height: 420px;
+  }
+}
+
+@container (max-width: 620px) {
+  .builder-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .builder-workspace {
+    grid-row: 1;
+  }
+
+  .builder-graph .react-flow__minimap {
+    display: none;
+  }
+}

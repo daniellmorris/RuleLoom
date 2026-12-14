@@ -1,4 +1,3 @@
-import { nanoid } from "../utils/id";
 import { Node, Edge } from "../types";
 import type { FlowWithMeta } from "../state/appStore";
 import { buildNodeIndex } from "../state/appStore";
@@ -8,6 +7,10 @@ export interface GraphBuild {
   nodes: Node[];
   edges: Edge[];
   pathById: Record<string, string>;
+}
+
+function edgeId(from: string, to: string, label: string): string {
+  return JSON.stringify([from, to, label]);
 }
 
 export function buildGraph(flow: FlowWithMeta, inputs: any[] = []): GraphBuild {
@@ -31,7 +34,8 @@ export function buildGraph(flow: FlowWithMeta, inputs: any[] = []): GraphBuild {
   const nodesMeta = walk.steps;
   nodesMeta.forEach(({ step, path }) => {
     const id = index.idByPath[path] ?? path;
-    const branch = Array.isArray(step.cases);
+    const inlineBranch = Array.isArray(step.cases);
+    const branch = inlineBranch || step.closure === "core.branch";
     pathById[id] = path;
     nodes.push({
       id,
@@ -42,7 +46,7 @@ export function buildGraph(flow: FlowWithMeta, inputs: any[] = []): GraphBuild {
       connectors: [{ id: "next", label: "next", direction: "next" }],
       data: {
         closureName: step.closure,
-        params: branch ? { cases: step.cases, otherwise: step.otherwise ?? [] } : step.parameters ?? {},
+        params: inlineBranch ? { cases: step.cases, otherwise: step.otherwise ?? [] } : step.parameters ?? {},
         ui: (step as any).$meta,
       }
     });
@@ -57,7 +61,7 @@ export function buildGraph(flow: FlowWithMeta, inputs: any[] = []): GraphBuild {
         const fromId = index.idByPath[path];
         const toId = index.idByPath[targetPath];
         if (fromId && toId) {
-          edges.push({ id: nanoid(), from: fromId, to: toId, kind: "control", label: pname });
+          edges.push({ id: edgeId(fromId, toId, pname), from: fromId, to: toId, kind: "control", label: pname });
         }
       });
   });
@@ -66,15 +70,16 @@ export function buildGraph(flow: FlowWithMeta, inputs: any[] = []): GraphBuild {
   walk.arrays.forEach((arrMeta) => {
     const ids = arrMeta.stepPaths.map((p) => index.idByPath[p] ?? p);
     for (let i = 1; i < ids.length; i++) {
-      edges.push({ id: nanoid(), from: ids[i - 1], to: ids[i], kind: "control", label: "next" });
+      edges.push({ id: edgeId(ids[i - 1], ids[i], "next"), from: ids[i - 1], to: ids[i], kind: "control", label: "next" });
     }
     if (arrMeta.parentStepPath && ids[0]) {
       const parentId = index.idByPath[arrMeta.parentStepPath];
       if (parentId) {
-        edges.push({ id: nanoid(), from: parentId, to: ids[0], kind: "control", label: arrMeta.parentEdgeLabel ?? "next" });
+        const label = arrMeta.parentEdgeLabel ?? "next";
+        edges.push({ id: edgeId(parentId, ids[0], label), from: parentId, to: ids[0], kind: "control", label });
       }
     } else if (!arrMeta.parentStepPath && arrMeta.pathPrefix === "" && ids[0]) {
-      edges.push({ id: nanoid(), from: startId, to: ids[0], kind: "control", label: "next" });
+      edges.push({ id: edgeId(startId, ids[0], "next"), from: startId, to: ids[0], kind: "control", label: "next" });
     }
   });
 
@@ -95,7 +100,7 @@ export function buildGraph(flow: FlowWithMeta, inputs: any[] = []): GraphBuild {
         connectors: [{ id: "next", label: "next", direction: "next" }],
         data: { config: inp.config ?? {}, trigger: tr, ui: trigMeta, inputType: inp.type, inputId: inp.id }
       });
-      edges.push({ id: nanoid(), from: id, to: startId, kind: "control", label: "next" });
+      edges.push({ id: edgeId(id, startId, "next"), from: id, to: startId, kind: "control", label: "next" });
     });
   });
 

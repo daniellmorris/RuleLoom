@@ -3,7 +3,7 @@ import { buildNodeIndex } from "../state/appStore";
 import { walkFlow } from "../state/walk";
 
 export type ValidationSeverity = "error" | "warning";
-export type ValidationIssueKind = "missing-param" | "missing-connection" | "unknown-closure" | "plugin";
+export type ValidationIssueKind = "invalid-input-id" | "missing-param" | "missing-connection" | "unknown-closure" | "plugin";
 
 export type ValidationIssue = {
   id: string;
@@ -52,11 +52,18 @@ export function validateApp(app: AppSnapshot, catalog: CatalogSnapshot, pluginVa
   const flows = app.flows ?? [];
   const closures = app.closures ?? [];
 
+  const closureCatalog = {
+    ...catalog,
+    closuresMeta: {
+      ...catalog.closuresMeta,
+      ...Object.fromEntries(closures.map((definition) => [definition.name, definition])),
+    },
+  };
   flows.forEach((flow) => {
-    validateFlow(flow, app.inputs ?? [], catalog, issues);
+    validateFlow(flow, app.inputs ?? [], closureCatalog, issues);
   });
   closures.forEach((closure) => {
-    validateFlow(closure, [], catalog, issues);
+    validateFlow(closure, [], closureCatalog, issues);
   });
 
   pluginValidators.forEach((validator, idx) => {
@@ -98,7 +105,7 @@ export function validateFlow(
 
   visits.forEach(({ step, path }) => {
     const nodeId = index.idByPath[path] ?? step.$meta?.id;
-    if (!nodeId) return;
+    if (!nodeId || Array.isArray(step.cases)) return;
     const closureName = resolveClosureName(step);
     const meta = closureName ? catalog.closuresMeta?.[closureName] : undefined;
     if (!meta && closureName) {
@@ -123,10 +130,25 @@ export function validateFlow(
   });
 
   inputs.forEach((input, inputIdx) => {
-    const meta = catalog.inputsMeta?.[input?.type ?? ""] ?? {};
+    const kind = input?.type ?? "";
+    const meta = catalog.inputsMeta?.[kind] ?? {};
+    const siblings = inputs.filter((other, index) => index !== inputIdx && other?.type === kind);
+    const idError = siblings.length === 0 ? undefined
+      : (typeof input.id !== "string" || !input.id.trim()) ? "An instance ID is required when this input type has multiple instances."
+      : siblings.some((other) => other.id === input.id) ? `Instance ID "${input.id}" is already used by another ${kind} input.`
+      : undefined;
     (input?.triggers ?? []).forEach((trigger: any, triggerIdx: number) => {
       if (trigger?.flow !== flow.name) return;
       const nodeId = trigger?.$meta?.id ?? `inputs[${inputIdx}].triggers[${triggerIdx}]`;
+      if (idError) issues.push({
+        id: `${nodeId}:input-id`,
+        nodeId,
+        flowName: flow.name,
+        field: "id",
+        message: idError,
+        severity: "error",
+        kind: "invalid-input-id",
+      });
       validateParameters({
         params: input?.config ?? {},
         descriptors: meta.configParameters ?? [],

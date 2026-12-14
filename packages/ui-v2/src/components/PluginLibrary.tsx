@@ -1,22 +1,38 @@
 import React, { useEffect, useMemo, useState, useRef } from "react";
 import { useCatalogStore, type RepoState } from "../state/catalogStore";
-import { parseRepoManifest, type RepoManifest } from "../utils/pluginRepos";
+import { githubMetadataUrl, parseRepoManifest, type GithubPluginSpec, type RepoManifest, type RepoPluginEntry } from "../utils/pluginRepos";
 import { useAppStore } from "../state/appStore";
 
-// Default to hosted core catalog (not a local file path) so the UI works in browser deployments.
-const CORE_REPO_URL =
-  "https://raw.githubusercontent.com/daniellmorris/RuleLoom/main/ruleloom.plugins.yaml";
+import bundledCatalog from "../../../../ruleloom.plugins.yaml?raw";
 
-type RuntimePlugin = {
-  id: string;
-  name?: string;
-  version?: string;
-  source?: string;
-  manifestRaw?: string;
-};
+const CORE_REPO_URL = "/ruleloom.plugins.yaml";
+const bundledManifests = import.meta.glob<string>("../../../../plugins/*/ruleloom.manifest.yaml", {
+  eager: true, query: "?raw", import: "default",
+});
 
-function normalizeBaseUrl(url: string) {
-  return url.replace(/\/+$/, "");
+function bundledManifest(url: string): { path: string; text: string } | undefined {
+  const parsed = new URL(url);
+  if (parsed.origin !== window.location.origin) return;
+  const text = bundledManifests[`../../../..${parsed.pathname}`];
+  if (!text) return;
+  return { text, path: `.${parsed.pathname.slice(0, -"/ruleloom.manifest.yaml".length)}` };
+}
+
+function pluginSpec(repoUrl: string, { manifestUrl, name, github }: RepoPluginEntry) {
+  if (repoUrl === CORE_REPO_URL) {
+    const plugin = bundledManifest(manifestUrl);
+    if (plugin) return { source: "file", path: plugin.path };
+  }
+  return github ?? deriveGithubSpec(manifestUrl, name);
+}
+
+function pluginSpecKey(spec: { source: string; path?: string; repo?: string; ref?: string }) {
+  if (spec.source === "file" && spec.path) {
+    const path = spec.path.replace(/^\.\//, "").replace(/\/+$/, "").replace(/\/ruleloom\.manifest\.yaml$/, "");
+    return `file:${path}`;
+  }
+  if (spec.source === "github") return `github:${spec.repo}@${spec.ref}:${spec.path ?? ""}`;
+  return undefined;
 }
 
 function deriveGithubSpec(manifestUrl: string, name?: string) {
@@ -26,33 +42,11 @@ function deriveGithubSpec(manifestUrl: string, name?: string) {
     const parts = u.pathname.split("/").filter(Boolean); // owner/repo/ref/...
     if (parts.length < 3) return null;
     const [owner, repo, ref, ...rest] = parts;
-    const pathParts = rest.slice(0, rest.length - 1); // drop ruleloom.manifest.yaml
-    const path = pathParts.join("/") || undefined;
-    return { source: "github", repo: `${owner}/${repo}`, ref, path, name };
+    const path = (rest[rest.length - 1] === "ruleloom.manifest.yaml" ? rest.slice(0, -1) : rest).map(decodeURIComponent).join("/") || undefined;
+    return { source: "github" as const, repo: `${owner}/${repo}`, ref: decodeURIComponent(ref), path, name };
   } catch {
     return null;
   }
-}
-
-function githubManifestUrl(spec: any) {
-  if (!spec || spec.source !== "github") return null;
-  const repo = typeof spec.repo === "string" ? spec.repo : "";
-  const ref = typeof spec.ref === "string" ? spec.ref : "";
-  if (!repo || !ref) return null;
-  const rawPath = typeof spec.path === "string" ? spec.path.trim() : "";
-  const path = rawPath.replace(/^\/+/, "").replace(/\/+$/, "");
-  const manifestPath = path ? `${path}/ruleloom.manifest.yaml` : "ruleloom.manifest.yaml";
-  return `https://raw.githubusercontent.com/${repo}/${ref}/${manifestPath}`;
-}
-
-function githubSourceTag(spec: any) {
-  if (!spec || spec.source !== "github") return null;
-  const repo = typeof spec.repo === "string" ? spec.repo : "";
-  const ref = typeof spec.ref === "string" ? spec.ref : "";
-  const rawPath = typeof spec.path === "string" ? spec.path.trim() : "";
-  const path = rawPath ? `:${rawPath}` : "";
-  if (!repo || !ref) return null;
-  return `github:${repo}@${ref}${path}`;
 }
 
 function repoId(url: string, manifest?: RepoManifest) {
@@ -81,7 +75,9 @@ const PluginLibrary: React.FC = () => {
   const appPlugins = useAppStore((s) => s.app.plugins);
   const [openRepo, setOpenRepo] = useState<string | null>(null);
   const dropdownRef = useRef<HTMLDivElement | null>(null);
-  const loadedGithubSources = useRef<Set<string>>(new Set());
+  const loadedGithubSources = useRef(new Map<string, string>());
+  const [metadataErrors, setMetadataErrors] = useState<Record<string, string>>({});
+  const [metadataRefresh, setMetadataRefresh] = useState(0);
 
   useEffect(() => {
     const onClickAway = (e: MouseEvent) => {
@@ -102,63 +98,95 @@ const PluginLibrary: React.FC = () => {
   }, [repos]);
 
   useEffect(() => {
-    const activeSources = new Set<string>();
-    const githubSpecs = Array.isArray(appPlugins) ? appPlugins.filter((p) => p?.source === "github") : [];
-    const loadManifests = async () => {
-      const toLoad: Array<{ url: string; source: string }> = [];
-      githubSpecs.forEach((spec) => {
-        const source = githubSourceTag(spec);
-        const url = githubManifestUrl(spec);
-        if (!source || !url) return;
-        activeSources.add(source);
-        if (!loadedGithubSources.current.has(source)) {
-          toLoad.push({ url, source });
-        }
-      });
-
-      const removed = [...loadedGithubSources.current].filter((src) => !activeSources.has(src));
-      if (removed.length) {
-        removeSources(removed);
-        removed.forEach((src) => loadedGithubSources.current.delete(src));
+    const controller = new AbortController();
+    const candidates = new Map<string, string>();
+    Object.entries(repoStates).forEach(([repoUrl, state]) => {
+      if (state.status !== "ready") return;
+      for (const entry of state.manifest.plugins) {
+        const spec = pluginSpec(repoUrl, entry);
+        const key = spec?.source === "github" && pluginSpecKey(spec);
+        if (key) candidates.set(key, entry.manifestUrl);
       }
+    });
+    const configured = new Map<string, string>();
+    for (const spec of appPlugins) {
+      if (spec?.source !== "github" || !spec.repo || !spec.ref) continue;
+      const source = pluginSpecKey(spec)!;
+      configured.set(source, candidates.get(source) ?? githubMetadataUrl(spec as GithubPluginSpec));
+    }
+    const removed = [...loadedGithubSources.current.keys()].filter((key) => !configured.has(key));
+    if (removed.length) removeSources(removed);
+    removed.forEach((key) => loadedGithubSources.current.delete(key));
+    setMetadataErrors({});
+    for (const [source, url] of configured) {
+      const version = `${metadataRefresh}:${url}`;
+      if (loadedGithubSources.current.get(source) === version) continue;
+      void fetch(url, { signal: controller.signal, cache: "no-cache" })
+        .then(async (response) => {
+          if (!response.ok) throw new Error(`HTTP ${response.status}`);
+          const raw = await response.text();
+          if (controller.signal.aborted) return;
+          addManifest(raw, source);
+          loadedGithubSources.current.set(source, version);
+        })
+        .catch((error: Error) => {
+          if (!controller.signal.aborted) setMetadataErrors((previous) => ({ ...previous, [source]: error.message }));
+        });
+    }
+    return () => controller.abort();
+  }, [appPlugins, repoStates, metadataRefresh, addManifest, removeSources]);
 
-      await Promise.all(
-        toLoad.map(async ({ url, source }) => {
-          try {
-            const res = await fetch(url);
-            if (!res.ok) throw new Error(`HTTP ${res.status}`);
-            const text = await res.text();
-            addManifest(text, source);
-            loadedGithubSources.current.add(source);
-          } catch (err) {
-            console.warn(`Failed to load plugin manifest from ${url}`, err);
-          }
-        }),
-      );
-    };
+  const bundledRepo = repoStates[CORE_REPO_URL];
+  useEffect(() => {
+    if (bundledRepo?.status !== "ready") return;
+    const manifest = bundledRepo.manifest;
+    const prefix = `repo:${repoId(CORE_REPO_URL, manifest)}/`;
+    const configured = new Set(appPlugins.map(pluginSpecKey));
+    const selected = useCatalogStore.getState().selectedPlugins[CORE_REPO_URL] ?? [];
+    const next: string[] = [];
+    for (const entry of manifest.plugins) {
+      const bundled = bundledManifest(entry.manifestUrl);
+      if (!bundled || !configured.has(pluginSpecKey({ source: "file", path: bundled.path }))) continue;
+      next.push(entry.id);
+      if (!selected.includes(entry.id)) addManifest(bundled.text, `${prefix}${entry.id}`);
+    }
+    const removed = selected.filter((id) => !next.includes(id));
+    if (removed.length) removeSources(removed.map((id) => `${prefix}${id}`));
+    if (removed.length || next.some((id) => !selected.includes(id))) setSelectedPlugins(CORE_REPO_URL, next);
+  }, [appPlugins, bundledRepo, addManifest, removeSources, setSelectedPlugins]);
 
-    loadManifests();
-  }, [appPlugins, addManifest, removeSources]);
+  const selectedCatalogIds = (url: string, manifest: RepoManifest): Set<string> => {
+    const configured = new Set(useAppStore.getState().app.plugins.map(pluginSpecKey));
+    const displayOnly = useCatalogStore.getState().selectedPlugins[url] ?? [];
+    return new Set(manifest.plugins.filter((entry) => {
+      const spec = pluginSpec(url, entry);
+      return spec ? configured.has(pluginSpecKey(spec)) : displayOnly.includes(entry.id);
+    }).map((entry) => entry.id));
+  };
 
   const handleSelectPlugins = async (
     repoUrlSel: string,
-    manifest: RepoManifest,
+    repoManifest: RepoManifest,
     selectedIds: Set<string>,
   ) => {
-    const prefix = `repo:${repoId(repoUrlSel, manifest)}/`;
-    const selectedEntries = (manifest.plugins ?? []).filter((p) =>
+    const prefix = `repo:${repoId(repoUrlSel, repoManifest)}/`;
+    const selectedEntries = (repoManifest.plugins ?? []).filter((p) =>
       selectedIds.has(p.id),
     );
 
-    const prevSelected = new Set<string>(selectedPlugins[repoUrlSel] ?? []);
+    const prevSelected = selectedCatalogIds(repoUrlSel, repoManifest);
+    if (repoUrlSel === CORE_REPO_URL) {
+      updateRepoSpecs(repoUrlSel, repoManifest, prevSelected, selectedIds);
+      return;
+    }
     const removedSources = [...prevSelected].filter((id) => !selectedIds.has(id)).map((id) => `${prefix}${id}`);
     setSelectedPlugins(repoUrlSel, Array.from(selectedIds));
 
     if (removedSources.length) removeSources(removedSources);
 
     const newOnes = selectedEntries.filter((p) => !prevSelected.has(p.id));
-    await Promise.all(
-      newOnes.map((p) =>
+    await Promise.allSettled(
+      newOnes.filter((p) => !pluginSpec(repoUrlSel, p)).map((p) =>
         loadManifestFromUrl({
           id: p.id,
           name: p.name,
@@ -168,42 +196,44 @@ const PluginLibrary: React.FC = () => {
       ),
     );
 
-    // rebuild app plugins list as github specs from all selected plugin ids
-    const allSpecs: any[] = [];
-    const selections = { ...selectedPlugins, [repoUrlSel]: Array.from(selectedIds) };
-    Object.entries(selections).forEach(([url, ids]) => {
-      const idList = Array.isArray(ids) ? (ids as string[]) : [];
-      const state = repoStates[url];
-      if (state?.status !== "ready") return;
-      const manifest = state.manifest;
-      const specs = (manifest.plugins ?? [])
-        .filter((p) => idList.includes(p.id))
-        .map((p) => deriveGithubSpec(p.manifestUrl, p.name))
-        .filter(Boolean) as any[];
-      allSpecs.push(...specs);
-    });
-    setPlugins(allSpecs);
+    updateRepoSpecs(repoUrlSel, repoManifest, prevSelected, selectedIds);
+  };
+
+  const updateRepoSpecs = (
+    url: string,
+    manifest: RepoManifest,
+    previous: Set<string>,
+    next: Set<string>,
+  ) => {
+    const specs = useAppStore.getState().app.plugins ?? [];
+    const removed = new Set<string>();
+    const added: NonNullable<ReturnType<typeof pluginSpec>>[] = [];
+    for (const entry of manifest.plugins ?? []) {
+      const spec = pluginSpec(url, entry);
+      if (!spec) continue;
+      const key = pluginSpecKey(spec);
+      if (!key) continue;
+      if (previous.has(entry.id) && !next.has(entry.id)) removed.add(key);
+      if (next.has(entry.id) && !specs.some((existing) => pluginSpecKey(existing) === key)) {
+        added.push(spec);
+      }
+    }
+    setPlugins([...specs.filter((spec) => !removed.has(pluginSpecKey(spec) ?? "")), ...added]);
   };
 
   const refreshRepo = async (url: string) => {
     setRepoState(url, { status: "loading" });
     try {
-      const res = await fetch(url);
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      const text = await res.text();
-      const manifest = parseRepoManifest(text, url);
+      const resolvedUrl = new URL(url, window.location.href).href;
+      let text = bundledCatalog;
+      if (url !== CORE_REPO_URL) {
+        const res = await fetch(resolvedUrl);
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        text = await res.text();
+      }
+      const manifest = parseRepoManifest(text, resolvedUrl);
       setRepoState(url, { status: "ready", manifest });
 
-      // Auto-select core plugin on first load if nothing is active for this repo
-      const prefix = `repo:${repoId(url, manifest)}/`;
-      const existingIds = new Set(selectedPlugins[url] ?? []);
-      if (existingIds.size === 0) {
-        const coreEntry = (manifest.plugins ?? []).find((p) => p.id === "core");
-        if (coreEntry) {
-          const selected = new Set<string>(["core"]);
-          await handleSelectPlugins(url, manifest, selected);
-        }
-      }
     } catch (err: any) {
       setRepoState(url, { status: "error", error: err?.message ?? String(err) });
     }
@@ -211,6 +241,7 @@ const PluginLibrary: React.FC = () => {
 
   const refreshAll = async () => {
     await Promise.all(repos.map((r) => refreshRepo(r)));
+    setMetadataRefresh((value) => value + 1);
   };
 
   useEffect(() => {
@@ -225,7 +256,6 @@ const PluginLibrary: React.FC = () => {
     if (repos.includes(next)) return;
     setRepos([...repos, next]);
     setRepoUrl("");
-    refreshRepo(next);
   };
 
   const removeRepo = (url: string) => {
@@ -233,25 +263,12 @@ const PluginLibrary: React.FC = () => {
     const manifest =
       repoStates[url]?.status === "ready" ? (repoStates[url] as any).manifest : undefined;
     const prefix = `repo:${repoId(url, manifest)}/`;
-    const removedIds = selectedPlugins[url] ?? [];
+    const removedIds = manifest ? [...selectedCatalogIds(url, manifest)] : selectedPlugins[url] ?? [];
     if (removedIds.length) {
       removeSources(removedIds.map((id) => `${prefix}${id}`));
     }
     setSelectedPlugins(url, []);
-    // rebuild app plugins from remaining selections
-    const selections = { ...selectedPlugins };
-    delete selections[url];
-    const allSpecs: any[] = [];
-    Object.entries(selections).forEach(([repoUrl, ids]) => {
-      const state = repoStates[repoUrl];
-      if (state?.status !== "ready") return;
-      const specs = (state.manifest.plugins ?? [])
-        .filter((p) => ids.includes(p.id))
-        .map((p) => deriveGithubSpec(p.manifestUrl, p.name))
-        .filter(Boolean) as any[];
-      allSpecs.push(...specs);
-    });
-    setPlugins(allSpecs);
+    if (manifest) updateRepoSpecs(url, manifest, new Set(removedIds), new Set());
     removeRepoInStore(url);
   };
 
@@ -261,6 +278,11 @@ const PluginLibrary: React.FC = () => {
     manifestUrl: string;
     catalogSource: string;
   }) => {
+    const bundled = bundledManifest(plugin.manifestUrl);
+    if (bundled) {
+      addManifest(bundled.text, plugin.catalogSource);
+      return;
+    }
     const res = await fetch(plugin.manifestUrl);
     if (!res.ok)
       throw new Error(`Failed to fetch manifest: HTTP ${res.status}`);
@@ -346,7 +368,7 @@ const PluginLibrary: React.FC = () => {
               <div className="row" style={{ gap: 6 }}>
                 <button
                   className="button tertiary"
-                  onClick={() => refreshRepo(url)}
+                  onClick={async () => { await refreshRepo(url); setMetadataRefresh((value) => value + 1); }}
                   disabled={state.status === "loading"}
                 >
                   Refresh
@@ -379,7 +401,7 @@ const PluginLibrary: React.FC = () => {
                         setOpenRepo((curr) => (curr === url ? null : url))
                       }
                     >
-                      {(selectedPlugins[url]?.length ?? 0) || "Choose"}{" "}
+                      {selectedCatalogIds(url, state.manifest).size || "Choose"}{" "}
                       selected ▾
                     </button>
                     {openRepo === url && (
@@ -400,8 +422,7 @@ const PluginLibrary: React.FC = () => {
                         }}
                       >
                         {(state.manifest.plugins ?? []).map((p) => {
-                          const prefix = `repo:${repoId(url, state.manifest)}/`;
-                          const checked = (selectedPlugins[url] ?? []).includes(p.id);
+                          const checked = selectedCatalogIds(url, state.manifest).has(p.id);
                           return (
                             <label
                               key={p.id}
@@ -417,7 +438,7 @@ const PluginLibrary: React.FC = () => {
                                 type="checkbox"
                                 checked={checked}
                                 onChange={async (e) => {
-                                  const currentSelected = new Set(selectedPlugins[url] ?? []);
+                                  const currentSelected = selectedCatalogIds(url, state.manifest);
                                   if (e.target.checked) currentSelected.add(p.id);
                                   else currentSelected.delete(p.id);
                                   await handleSelectPlugins(
@@ -442,6 +463,9 @@ const PluginLibrary: React.FC = () => {
         ))}
       </div>
 
+      {Object.entries(metadataErrors).map(([source, error]) => (
+        <p key={source} role="alert">Could not load editor metadata for {source}: {error}.</p>
+      ))}
     </div>
   );
 };

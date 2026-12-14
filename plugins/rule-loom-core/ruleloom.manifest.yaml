@@ -326,26 +326,45 @@ closures:
     capabilities:
       - pure
     signature:
-      description: Formats a date with Intl.DateTimeFormat.
+      description: Formats a date as text using the chosen time zone and date-part styles.
       parameters:
         - name: date
           type: any
           required: true
-          description: Date, ISO string, or timestamp to format.
+          description: Enter an ISO date or timestamp, a Unix timestamp in milliseconds, or a state reference to one of those values.
+          editor: date
+          example: "2026-12-14T15:30:00Z"
         - name: locale
           type: string
-          description: BCP 47 locale.
+          description: en-US puts the month first. Other locale codes put the day first. Month names are in English.
           defaultValue: en-US
         - name: timeZone
           type: string
-          description: IANA timezone, e.g. America/Chicago.
+          description: IANA time zone, such as UTC or America/Chicago. The runtime uses its local time zone when this is unset. Use UTC to preserve the calendar day in a date-only value.
         - name: options
           type: object
-          description: Intl.DateTimeFormat options.
+          description: Choose a style for each date part. Set just one style to display only that part. Leave all styles unset to display the full date with numbers.
+          children:
+            - name: year
+              type: string
+              description: Display a year like 2026 or 26.
+              enum: [numeric, 2-digit]
+            - name: month
+              type: string
+              description: Display a month like 1, 01, Jan, or January.
+              enum: [numeric, 2-digit, short, long]
+            - name: day
+              type: string
+              description: Display a day like 5 or 05.
+              enum: [numeric, 2-digit]
+            - name: timeZone
+              label: Time zone override
+              type: string
+              description: Optional override for the timeZone field above.
       allowAdditionalParameters: false
       returns:
         type: string
-        description: Localized date/time string.
+        description: Formatted date text.
   - name: core.string-replace
     namespace: core
     version: 0.1.0

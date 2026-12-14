@@ -32,12 +32,13 @@ const ShellHeader: React.FC<ShellHeaderProps> = ({ onReloadPlugins, reloadingPlu
     <>
       <div className="brand">Orchestrator UI v3</div>
       <div className="segmented fancy">
-        <button className={mode === 'flow' ? 'seg-active' : ''} onClick={() => setMode('flow')}>Flows</button>
-        <button className={mode === 'closure' ? 'seg-active' : ''} onClick={() => setMode('closure')}>Closures</button>
+        <button className={mode === 'flow' ? 'seg-active' : ''} aria-pressed={mode === 'flow'} onClick={() => setMode('flow')}>Flows</button>
+        <button className={mode === 'closure' ? 'seg-active' : ''} aria-pressed={mode === 'closure'} onClick={() => setMode('closure')}>Closures</button>
       </div>
       <div className="selector-row">
         <select
           className="input"
+          aria-label={mode === 'flow' ? 'Active flow' : 'Active closure'}
           value={Math.min(activeIdx, Math.max(items.length - 1, 0))}
           onChange={(e) => {
             const idx = Number(e.target.value);

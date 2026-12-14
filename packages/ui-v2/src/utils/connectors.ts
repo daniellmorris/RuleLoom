@@ -25,6 +25,20 @@ export function buildConnectorsForNode(node: Node, meta?: any): Connector[] {
     connectors.push(c);
   };
   add({ id: "next", label: "next", direction: "next" });
+  if (node.kind === "branch") {
+    const cases = node.data?.params?.cases;
+    if (Array.isArray(cases)) cases.forEach((branchCase: { label?: unknown; then?: unknown; steps?: unknown }, index: number) => {
+      const prefix = `cases[${index}]`;
+      const action = !Array.isArray(branchCase?.then) && Array.isArray(branchCase?.steps) ? "steps" : "then";
+      const caption = typeof branchCase?.label === "string" && branchCase.label.trim() ? branchCase.label.trim() : `Case ${index + 1}`;
+      const whenId = `${prefix}.when`;
+      const actionId = `${prefix}.${action}`;
+      add({ id: whenId, label: connectorLabels[whenId] || `${caption} when`, direction: "dynamic" });
+      add({ id: actionId, label: connectorLabels[actionId] || `${caption} then`, direction: "dynamic" });
+    });
+    add({ id: "otherwise", label: connectorLabels.otherwise || "Otherwise", direction: "dynamic" });
+    return connectors;
+  }
   if (node.kind !== "closure") return connectors;
   const paramsMeta: ConnectorParamMeta[] = meta?.signature?.parameters ?? [];
   const paramsValue = node.data?.params ?? {};

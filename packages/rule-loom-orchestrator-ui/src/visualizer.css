@@ -1,0 +1,38 @@
+.visualizer-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 320px) minmax(0, 1fr);
+  align-items: start;
+  gap: var(--mantine-spacing-md);
+}
+
+.visualizer-layout--closures {
+  grid-template-columns: minmax(0, 260px) minmax(0, 1fr);
+}
+
+.visualizer-layout > * {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.visualizer-graph {
+  height: max(520px, calc(100dvh - 340px));
+}
+
+.visualizer-closure-list {
+  height: 480px;
+}
+
+@media (max-width: 950px) {
+  .visualizer-layout,
+  .visualizer-layout--closures {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .visualizer-graph {
+    height: 520px;
+  }
+
+  .visualizer-closure-list {
+    height: 180px;
+  }
+}

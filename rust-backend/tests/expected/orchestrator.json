@@ -1,0 +1,306 @@
+{
+  "orchestrator-root": {
+    "health": {
+      "status": 200,
+      "body": {
+        "status": "ok",
+        "runners": 1
+      },
+      "isolation": [
+        "same-origin",
+        "require-corp"
+      ]
+    }
+  },
+  "orchestrator": [
+    {
+      "status": 200,
+      "body": {
+        "ok": true,
+        "itemCount": 1
+      },
+      "isolation": [
+        "same-origin",
+        "require-corp"
+      ]
+    },
+    {
+      "status": 200,
+      "body": {
+        "items": [
+          {
+            "index": 0,
+            "value": "alpha"
+          },
+          {
+            "index": 1,
+            "value": "beta"
+          }
+        ]
+      },
+      "isolation": [
+        "same-origin",
+        "require-corp"
+      ]
+    }
+  ],
+  "orchestrator-auth": [
+    401,
+    401,
+    {
+      "status": 200,
+      "body": {
+        "status": "ok",
+        "runners": 0
+      },
+      "isolation": [
+        "same-origin",
+        "require-corp"
+      ]
+    },
+    {
+      "status": 200,
+      "body": {
+        "name": "rule-loom-orchestrator",
+        "version": "0.1.0",
+        "storage": "memory"
+      },
+      "isolation": [
+        "same-origin",
+        "require-corp"
+      ]
+    }
+  ],
+  "orchestrator-empty": {
+    "created": 201,
+    "snapshot": {
+      "status": 200,
+      "body": {
+        "id": "revision-test",
+        "source": "path"
+      },
+      "isolation": [
+        "same-origin",
+        "require-corp"
+      ]
+    },
+    "routes": {
+      "status": 200,
+      "body": {
+        "basePath": "/dynamic",
+        "routes": [
+          {
+            "method": "post",
+            "path": "/orders",
+            "flow": "process-order"
+          }
+        ]
+      },
+      "isolation": [
+        "same-origin",
+        "require-corp"
+      ]
+    },
+    "live": {
+      "status": 200,
+      "body": {
+        "ok": true,
+        "itemCount": 1
+      },
+      "isolation": [
+        "same-origin",
+        "require-corp"
+      ]
+    },
+    "updated": 200,
+    "stale": {
+      "status": 409,
+      "body": {
+        "message": "Runner \"revision-test\" changed since it was loaded. Refresh it before saving."
+      },
+      "isolation": [
+        "same-origin",
+        "require-corp"
+      ]
+    },
+    "rejected": {
+      "status": 400,
+      "body": {
+        "message": "Runner configuration validation failed",
+        "errors": [
+          {
+            "level": "error",
+            "message": "Closure \"core.assign\" is missing required parameter \"target\".",
+            "flow": "invalid-flow",
+            "closure": "core.assign",
+            "path": "flows[invalid-flow].steps[0]"
+          }
+        ]
+      },
+      "isolation": [
+        "same-origin",
+        "require-corp"
+      ]
+    },
+    "invalidCreate": {
+      "status": 400,
+      "body": {
+        "message": "Runner configuration validation failed",
+        "errors": [
+          {
+            "level": "error",
+            "message": "Closure \"core.assign\" is missing required parameter \"target\".",
+            "flow": "invalid-flow",
+            "closure": "core.assign",
+            "path": "flows[invalid-flow].steps[0]"
+          }
+        ]
+      },
+      "isolation": [
+        "same-origin",
+        "require-corp"
+      ]
+    },
+    "invalidValidation": {
+      "status": 200,
+      "body": {
+        "valid": false,
+        "issues": [
+          {
+            "level": "error",
+            "message": "Closure \"core.assign\" is missing required parameter \"target\".",
+            "flow": "invalid-flow",
+            "closure": "core.assign",
+            "path": "flows[invalid-flow].steps[0]"
+          }
+        ]
+      },
+      "isolation": [
+        "same-origin",
+        "require-corp"
+      ]
+    },
+    "multipleIssues": {
+      "status": 200,
+      "body": {
+        "valid": false,
+        "issues": [
+          {
+            "level": "error",
+            "message": "Closure \"core.assign\" is missing required parameter \"target\".",
+            "flow": "invalid-flow",
+            "closure": "core.assign",
+            "path": "flows[invalid-flow].steps[0]"
+          },
+          {
+            "level": "error",
+            "message": "Closure \"core.assign\" is missing required parameter \"target\".",
+            "flow": "also-invalid",
+            "closure": "core.assign",
+            "path": "flows[also-invalid].steps[0]"
+          },
+          {
+            "level": "error",
+            "message": "Parameter \"extra\" is not defined for closure \"core.assign\".",
+            "flow": "also-invalid",
+            "closure": "core.assign",
+            "path": "flows[also-invalid].steps[0]"
+          },
+          {
+            "level": "error",
+            "message": "Condition closure \"missing-condition\" is not registered.",
+            "flow": "also-invalid",
+            "closure": "missing-condition",
+            "path": "flows[also-invalid].steps[0].when[0]"
+          }
+        ]
+      },
+      "isolation": [
+        "same-origin",
+        "require-corp"
+      ]
+    },
+    "missingRunner": {
+      "status": 404,
+      "body": {
+        "message": "Runner not found"
+      },
+      "isolation": [
+        "same-origin",
+        "require-corp"
+      ]
+    },
+    "retained": {
+      "status": 200,
+      "body": {
+        "ok": true,
+        "itemCount": 2
+      },
+      "isolation": [
+        "same-origin",
+        "require-corp"
+      ]
+    },
+    "removed": 204,
+    "absent": 404,
+    "scheduler": {
+      "jobs": {
+        "status": 200,
+        "body": {
+          "jobs": [
+            {
+              "name": "heartbeat",
+              "flow": "heartbeat-flow",
+              "interval": "60s",
+              "timeout": "100ms",
+              "enabled": true
+            }
+          ],
+          "states": [
+            {
+              "name": "heartbeat",
+              "runs": 1
+            }
+          ]
+        },
+        "isolation": [
+          "same-origin",
+          "require-corp"
+        ]
+      },
+      "health": {
+        "status": 200,
+        "body": {
+          "status": "up",
+          "scheduler": {
+            "jobCount": 1,
+            "jobs": [
+              {
+                "name": "heartbeat",
+                "runs": 1
+              }
+            ]
+          }
+        },
+        "isolation": [
+          "same-origin",
+          "require-corp"
+        ]
+      },
+      "endpoint": {
+        "status": 200,
+        "body": {
+          "ok": true
+        },
+        "isolation": [
+          "same-origin",
+          "require-corp"
+        ]
+      },
+      "runs": {
+        "started": 1,
+        "completed": 1
+      }
+    }
+  }
+}

@@ -8,7 +8,6 @@ services:
     ports:
       - "127.0.0.1:4100:4100"
     environment:
-      NODE_ENV: production
       PORT: 4100
       RULE_LOOM_STORAGE_DRIVER: file
       RULE_LOOM_STORAGE_DIR: /app/workspace
@@ -17,12 +16,6 @@ services:
       - ./docker/orchestrator.yaml:/app/config/orchestrator.yaml:ro
       - ./docker/runner.yaml:/app/config/runner.yaml:ro
       - ruleloom-workspace:/app/workspace
-    healthcheck:
-      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:4100/__ruleloom/health').then(r=>{if(!r.ok)process.exit(1)}).catch(()=>process.exit(1))"]
-      interval: 15s
-      timeout: 5s
-      start_period: 20s
-      retries: 5
     develop:
       watch:
         - path: .
@@ -30,6 +23,8 @@ services:
           ignore:
             - node_modules/
             - packages/*/dist/
+            - packages/ui-v2/generated/
+            - rust-backend/target/
   prometheus:
     image: prom/prometheus:latest
     command:

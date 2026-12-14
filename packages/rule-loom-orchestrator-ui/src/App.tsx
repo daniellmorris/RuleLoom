@@ -1,3 +1,4 @@
+import './visualizer.css';
 import { useMemo, useState, useEffect } from 'react';
 import {
   AppShell,
@@ -31,17 +32,29 @@ import FlowInspector from './components/FlowInspector';
 import FlowBuilder from './components/builder/FlowBuilder';
 import type { FlowDefinition, ClosureDefinition } from './types/flow';
 
+import { releaseDiff } from './releaseDiff';
+
 const API_BASE = import.meta.env.VITE_API_BASE ?? '/api';
+
+type PluginPin = { repo: string; ref: string; commit: string | null; digest: string };
+type RunnerRelease = { id: string; appliedAt: string; basePath: string; plugins: PluginPin[]; replayable: boolean };
+type ReleasePlan = { runnerId: string; change: Record<string, string> };
+type ReleasePreview = {
+  active: string; candidate: string; before: string; after: string;
+  beforeBasePath: string; afterBasePath: string; previousPlugins: PluginPin[]; plugins: PluginPin[];
+};
 
 interface RunnerSummary {
   id: string;
   basePath: string;
   configPath: string;
   configSource: 'path' | 'inline';
+  hasGithubPlugins?: boolean;
+  revision?: string;
   createdAt: string;
-  routes: Array<{ method: string; path: string; flow: string }>;
+  routes: Array<{ method: string; path: string; flow: string; inputId?: string }>;
   scheduler: {
-    jobs: Array<{ name: string; flow?: string; interval?: string | number; cron?: string; timeout?: string | number | boolean; enabled?: boolean }>;
+    jobs: Array<{ name: string; flow?: string; interval?: string | number; cron?: string; timeout?: string | number | boolean; enabled?: boolean; inputId?: string }>;
     states: Array<{ name: string; runs: number; lastRun?: string; lastResult?: unknown; lastError?: string }>;
   };
   flows: FlowDefinition[];
@@ -52,7 +65,16 @@ async function fetchJSON<T>(url: string, init?: RequestInit): Promise<T> {
   const res = await fetch(url, init);
   if (!res.ok) {
     const text = await res.text();
-    throw new Error(text || res.statusText);
+    let message = text || res.statusText;
+    try {
+      const parsed = JSON.parse(text) as { message?: string; errors?: Array<{ path?: string; message?: string }> };
+      const details = Array.isArray(parsed.errors) ? parsed.errors.map((issue) =>
+        issue.path ? `${issue.path} — ${issue.message}` : issue.message).filter(Boolean) : [];
+      message = [parsed.message, ...details].filter(Boolean).join('\n') || message;
+    } catch {
+      // Plain-text errors can be displayed as received.
+    }
+    throw new Error(message);
   }
   return res.json();
 }
@@ -81,7 +103,7 @@ function useRunnerConfig(id?: string, enabled?: boolean) {
 }
 
 export default function App() {
-  const [mobileOpened, { toggle: toggleMobile }] = useDisclosure();
+  const [mobileOpened, { toggle: toggleMobile, close: closeMobile }] = useDisclosure();
   const [createOpened, { open: openCreate, close: closeCreate }] = useDisclosure();
   const [configPath, setConfigPath] = useState('');
   const [configContent, setConfigContent] = useState('');
@@ -93,12 +115,22 @@ export default function App() {
   const [editBasePath, setEditBasePath] = useState('');
   const [editMode, setEditMode] = useState<'path' | 'inline'>('inline');
   const [editConfigPath, setEditConfigPath] = useState('');
+  const [historyOpened, setHistoryOpened] = useState(false);
+  const [review, setReview] = useState<{ plan: ReleasePlan; preview: ReleasePreview }>();
+  const [releaseError, setReleaseError] = useState('');
+  const [runnerTab, setRunnerTab] = useState<string | null>('routes');
   const [visualMode, setVisualMode] = useState<'flow' | 'closures'>('flow');
   const queryClient = useQueryClient();
 
   const { data: runners, isLoading: runnersLoading } = useRunners();
   const { data: runnerDetail, isLoading: detailLoading } = useRunnerDetail(selectedRunnerId);
   const runnerConfigQuery = useRunnerConfig(selectedRunnerId, editOpened);
+
+  const history = useQuery<{ active: string; releases: RunnerRelease[] }>({
+    queryKey: ['runner-releases', selectedRunnerId],
+    queryFn: () => fetchJSON(`${API_BASE}/runners/${selectedRunnerId}/releases`),
+    enabled: historyOpened && Boolean(selectedRunnerId),
+  });
 
   const handleOpenCreate = () => {
     setConfigPath('');
@@ -110,10 +142,11 @@ export default function App() {
 
   const handleOpenEdit = () => {
     if (!runnerDetail) return;
-    setEditContent('');
+    setEditContent(runnerConfigQuery.data?.config ?? '');
     setEditConfigPath(runnerDetail.configPath ?? '');
     setEditBasePath(runnerDetail.basePath ?? '');
     setEditMode(runnerDetail.configSource);
+    setReleaseError('');
     setEditOpened(true);
   };
 
@@ -128,7 +161,7 @@ export default function App() {
         if (!configPath.trim()) throw new Error('Config path is required');
         payload.configPath = configPath.trim();
       }
-      return fetchJSON(`${API_BASE}/runners`, {
+      return fetchJSON<RunnerSummary>(`${API_BASE}/runners`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(payload),
@@ -144,39 +177,54 @@ export default function App() {
       closeCreate();
     },
     onError: (error: unknown) => {
-      notifications.show({ title: 'Failed to create runner', message: String(error), color: 'red' });
+      notifications.show({ title: 'Failed to create runner', message: error instanceof Error ? error.message : String(error), color: 'red' });
     },
   });
 
-  const editRunnerMutation = useMutation({
-    mutationFn: async () => {
-      if (!selectedRunnerId) throw new Error('No runner selected');
-      const payload: Record<string, unknown> = {};
-      if (editBasePath.trim()) payload.basePath = editBasePath.trim();
-      if (editMode === 'inline') {
-        if (!editContent.trim()) throw new Error('Configuration content is required');
-        payload.configContent = editContent;
-      } else {
-        if (!editConfigPath.trim()) throw new Error('Config path is required');
-        payload.configPath = editConfigPath.trim();
-      }
-      return fetchJSON<RunnerSummary>(`${API_BASE}/runners/${selectedRunnerId}`, {
-        method: 'PUT',
+  const previewRelease = useMutation({
+    mutationFn: async (plan: ReleasePlan) => {
+      const preview = await fetchJSON<ReleasePreview>(`${API_BASE}/runners/${plan.runnerId}/preview`, {
+        method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload),
+        body: JSON.stringify(plan.change),
       });
+      return { plan, preview };
     },
-    onSuccess: (data) => {
-      notifications.show({ title: 'Runner updated', message: `Runner ${data.id} updated`, color: 'green' });
-      queryClient.invalidateQueries({ queryKey: ['runners'] });
-      queryClient.invalidateQueries({ queryKey: ['runner', selectedRunnerId] });
-      setSelectedRunnerId(data.id);
-      setEditOpened(false);
-    },
-    onError: (error: unknown) => {
-      notifications.show({ title: 'Failed to update runner', message: String(error), color: 'red' });
+    onMutate: () => { setReview(undefined); setReleaseError(''); },
+    onSuccess: setReview,
+    onError: (error: Error) => {
+      setReleaseError(error.message);
+      if (!editOpened && !historyOpened) notifications.show({ title: 'Release preview failed', message: error.message, color: 'red' });
     },
   });
+
+  const applyRelease = useMutation({
+    mutationFn: ({ plan, preview }: { plan: ReleasePlan; preview: ReleasePreview }) =>
+      fetchJSON<RunnerSummary>(`${API_BASE}/runners/${plan.runnerId}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ...plan.change, expectedRelease: preview.active, candidate: preview.candidate }),
+      }),
+    onSuccess: (runner) => {
+      notifications.show({ title: 'Release applied', message: `Runner ${runner.id} reloaded.`, color: 'green' });
+      queryClient.setQueryData(['runner', runner.id], runner);
+      queryClient.invalidateQueries({ queryKey: ['runners'] });
+      queryClient.invalidateQueries({ queryKey: ['runner-config', runner.id] });
+      queryClient.invalidateQueries({ queryKey: ['runner-releases', runner.id] });
+      setReview(undefined);
+      setEditOpened(false);
+    },
+    onError: (error: Error) => setReleaseError(error.message),
+  });
+
+  const reviewEdit = () => {
+    if (!selectedRunnerId) return;
+    const change: Record<string, string> = {};
+    if (editBasePath.trim()) change.basePath = editBasePath.trim();
+    if (editMode === 'inline') change.configContent = editContent;
+    else change.configPath = editConfigPath.trim();
+    previewRelease.mutate({ runnerId: selectedRunnerId, change });
+  };
 
   const deleteRunnerMutation = useMutation({
     mutationFn: async (id: string) => {
@@ -190,7 +238,7 @@ export default function App() {
       if (selectedRunnerId === id) setSelectedRunnerId(undefined);
     },
     onError: (error: unknown) => {
-      notifications.show({ title: 'Failed to delete runner', message: String(error), color: 'red' });
+      notifications.show({ title: 'Failed to delete runner', message: error instanceof Error ? error.message : String(error), color: 'red' });
     },
   });
 
@@ -218,6 +266,7 @@ export default function App() {
   }, [runnerDetail]);
 
   useEffect(() => {
+    setRunnerTab('routes');
     setVisualMode('flow');
   }, [selectedRunnerId]);
 
@@ -234,14 +283,15 @@ export default function App() {
       padding="md"
     >
       <AppShell.Header>
-        <Group h="100%" px="md" justify="space-between">
-          <Group>
-            <Burger opened={mobileOpened} onClick={toggleMobile} hiddenFrom="sm" size="sm" />
-            <Title order={3}>RuleLoom Orchestrator</Title>
+        <Group h="100%" px="md" justify="space-between" gap="xs" wrap="nowrap">
+          <Group gap="xs" wrap="nowrap" miw={0}>
+            <Burger opened={mobileOpened} onClick={toggleMobile} hiddenFrom="sm" size="sm" aria-label="Toggle runner list" />
+            <Title order={3} fz="lg" style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>RuleLoom Orchestrator</Title>
           </Group>
-          <Group>
+          <Group gap="xs" wrap="nowrap" style={{ flexShrink: 0 }}>
             <Tooltip label="Refresh runners">
               <ActionIcon
+                aria-label="Refresh runners"
                 onClick={() => queryClient.invalidateQueries({ queryKey: ['runners'] })}
                 variant="light"
                 size="lg"
@@ -273,7 +323,10 @@ export default function App() {
                   runner.configSource === 'inline' ? 'Inline configuration' : runner.configPath
                 }
                 active={selectedRunnerId === runner.id}
-                onClick={() => setSelectedRunnerId(runner.id)}
+                onClick={() => {
+                  setSelectedRunnerId(runner.id);
+                  closeMobile();
+                }}
                 rightSection={
                   <ActionIcon
                     color="red"
@@ -305,7 +358,7 @@ export default function App() {
             <Stack>
               <Group justify="space-between" align="flex-start">
                 <Stack gap="xs">
-                  <Title order={4}>{runnerDetail.id}</Title>
+                  <Title order={4} style={{ overflowWrap: 'anywhere' }}>{runnerDetail.id}</Title>
                   <Text c="dimmed">Mounted at {runnerDetail.basePath}</Text>
                   <Text size="sm">
                     {runnerDetail.configSource === 'inline'
@@ -329,6 +382,22 @@ export default function App() {
                   <Badge color={runnerDetail.closures.length > 0 ? 'indigo' : 'gray'}>
                     {runnerDetail.closures.length} closures
                   </Badge>
+                  {runnerDetail.hasGithubPlugins && (
+                    <Button
+                      size="sm"
+                      leftSection={<IconRefresh size={16} />}
+                      variant="light"
+                      loading={previewRelease.isPending}
+                      onClick={() => previewRelease.mutate({
+                        runnerId: runnerDetail.id, change: { basePath: runnerDetail.basePath },
+                      })}
+                    >
+                      Refresh GitHub plugins
+                    </Button>
+                  )}
+                  <Button size="sm" variant="light" onClick={() => { setReleaseError(''); setHistoryOpened(true); }}>
+                    Release history
+                  </Button>
                   <Button
                     size="sm"
                     leftSection={<IconEdit size={16} />}
@@ -340,7 +409,7 @@ export default function App() {
                 </Group>
               </Group>
               <Divider />
-              <Tabs defaultValue="routes">
+              <Tabs value={runnerTab} onChange={setRunnerTab}>
                 <Tabs.List>
                   <Tabs.Tab value="routes">Routes</Tabs.Tab>
                   <Tabs.Tab value="scheduler">Scheduler</Tabs.Tab>
@@ -353,12 +422,13 @@ export default function App() {
                   <Stack my="md">
                     {runnerDetail.routes.length === 0 && <Text c="dimmed">No routes configured.</Text>}
                     {runnerDetail.routes.map((route) => (
-                      <Group key={`${route.method}-${route.path}`} justify="space-between" className="route-item">
+                      <Group key={`${route.inputId ?? ""}-${route.method}-${route.path}`} justify="space-between" className="route-item">
                         <Group>
                           <Badge color="blue" variant="light">
                             {route.method.toUpperCase()}
                           </Badge>
                           <Text fw={500}>{route.path}</Text>
+                          {route.inputId && <Badge variant="outline">{route.inputId}</Badge>}
                         </Group>
                         <Text size="sm" c="dimmed">
                           Flow: {route.flow}
@@ -372,9 +442,9 @@ export default function App() {
                   <Stack my="md">
                     {runnerDetail.scheduler.jobs.length === 0 && <Text c="dimmed">No scheduled jobs.</Text>}
                     {runnerDetail.scheduler.jobs.map((job) => (
-                      <Box key={job.name} p="sm" radius="md" style={{ border: '1px solid var(--mantine-color-dark-5)' }}>
+                      <Box key={`${job.inputId ?? ""}-${job.name}`} p="sm" style={{ borderRadius: "var(--mantine-radius-md)", border: '1px solid var(--mantine-color-dark-5)' }}>
                         <Group justify="space-between">
-                          <Text fw={600}>{job.name}</Text>
+                          <Group gap="xs"><Text fw={600}>{job.name}</Text>{job.inputId && <Badge variant="outline">{job.inputId}</Badge>}</Group>
                           <Badge color={job.enabled === false ? 'gray' : 'green'}>{job.enabled === false ? 'disabled' : 'active'}</Badge>
                         </Group>
                         <Text size="sm" c="dimmed">
@@ -395,7 +465,7 @@ export default function App() {
                     {runnerDetail.closures.map((closure, index) => {
                       const key = `${closure.type}-${closure.name ?? index}`;
                       return (
-                        <Box key={key} p="sm" radius="md" style={{ border: '1px solid var(--mantine-color-dark-5)' }}>
+                        <Box key={key} p="sm" style={{ borderRadius: "var(--mantine-radius-md)", border: '1px solid var(--mantine-color-dark-5)' }}>
                           <Group justify="space-between" align="flex-start">
                             <Stack gap={2}>
                               <Group gap="xs">
@@ -455,7 +525,11 @@ export default function App() {
                 <Tabs.Panel value="builder">
                   <Stack my="md">
                     <FlowBuilder
-                      key={runnerDetail.id}
+                      runnerId={runnerDetail.id}
+                      apiBase={API_BASE}
+                      loadConfig={async () => (await fetchJSON<{ config: string }>(
+                        `${API_BASE}/runners/${runnerDetail.id}/config`,
+                      )).config}
                       flows={runnerDetail.flows}
                       closures={runnerDetail.closures}
                     />
@@ -469,6 +543,7 @@ export default function App() {
 
       <Modal opened={editOpened} onClose={() => setEditOpened(false)} title="Edit Runner" centered size="lg">
         <Stack>
+          {releaseError && !review && <Text role="alert" c="red" style={{ whiteSpace: 'pre-line' }}>{releaseError}</Text>}
           <SegmentedControl
             value={editMode}
             onChange={(value) => setEditMode(value as 'path' | 'inline')}
@@ -514,18 +589,69 @@ export default function App() {
             description="Leave empty to keep the current base path."
           />
           <Group justify="flex-end">
-            <Button variant="default" onClick={() => setEditOpened(false)} disabled={editRunnerMutation.isPending}>
+            <Button variant="default" onClick={() => setEditOpened(false)} disabled={previewRelease.isPending}>
               Cancel
             </Button>
             <Button
-              onClick={() => editRunnerMutation.mutate()}
-              loading={editRunnerMutation.isPending}
+              onClick={reviewEdit}
+              loading={previewRelease.isPending}
               disabled={editMode === 'inline' ? !editContent.trim() : !editConfigPath.trim()}
             >
-              Save changes
+              Preview changes
             </Button>
           </Group>
         </Stack>
+      </Modal>
+
+      <Modal opened={historyOpened} onClose={() => setHistoryOpened(false)} title="Release history" centered size="lg">
+        <Stack>
+          {releaseError && !review && !editOpened && <Text role="alert" c="red" style={{ whiteSpace: 'pre-line' }}>{releaseError}</Text>}
+          {history.isLoading && <Text>Loading releases…</Text>}
+          {history.error && <Text role="alert" c="red">{history.error.message}</Text>}
+          {history.data?.releases.map((release) => (
+            <Group key={release.id} justify="space-between">
+              <Stack gap={2}>
+                <Text>{new Date(release.appliedAt).toLocaleString()} · {release.basePath}</Text>
+                {release.plugins.map((pin, index) => <Text key={index} size="xs">{pin.repo}@{pin.commit ?? pin.ref}</Text>)}
+              </Stack>
+              {release.id === history.data?.active ? <Badge>Active</Badge> : (
+                <Button variant="light" disabled={!release.replayable || !selectedRunnerId} loading={previewRelease.isPending}
+                  onClick={() => selectedRunnerId && previewRelease.mutate({ runnerId: selectedRunnerId, change: { rollbackTo: release.id } })}>
+                  Preview rollback
+                </Button>
+              )}
+            </Group>
+          ))}
+        </Stack>
+      </Modal>
+
+      <Modal opened={Boolean(review)} onClose={() => setReview(undefined)} title="Review runner release" centered size="xl">
+        {review && <Stack>
+          <Text>Validation passed.</Text>
+          {review.preview.beforeBasePath !== review.preview.afterBasePath && (
+            <Text>Mount path {review.preview.beforeBasePath} → {review.preview.afterBasePath}</Text>
+          )}
+          <Text fw={600}>YAML changes</Text>
+          <Box component="pre" style={{ whiteSpace: 'pre-wrap', maxHeight: 340, overflow: 'auto' }}>
+            {releaseDiff(review.preview.before, review.preview.after) || 'No YAML changes.'}
+          </Box>
+          {review.preview.plugins.length > 0 && <Stack gap={4}>
+            <Text fw={600}>Resolved GitHub commits</Text>
+            {review.preview.plugins.map((pin, index) => {
+              const previous = review.preview.previousPlugins.find((candidate) => candidate.repo === pin.repo && candidate.ref === pin.ref);
+              return <Text key={index} size="sm" style={{ overflowWrap: 'anywhere' }}>
+                {pin.repo}@{pin.ref} · {previous?.commit && previous.commit !== pin.commit ? `${previous.commit} → ` : ''}{pin.commit}
+              </Text>;
+            })}
+          </Stack>}
+          {releaseError && <Text role="alert" c="red" style={{ whiteSpace: 'pre-line' }}>{releaseError}</Text>}
+          <Group justify="flex-end">
+            <Button variant="default" onClick={() => setReview(undefined)}>Cancel</Button>
+            <Button loading={applyRelease.isPending} onClick={() => applyRelease.mutate(review)}>
+              {review.plan.change.rollbackTo ? 'Apply rollback' : 'Apply release'}
+            </Button>
+          </Group>
+        </Stack>}
       </Modal>
 
       <Modal opened={createOpened} onClose={closeCreate} title="Create Runner" centered>

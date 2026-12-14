@@ -50,7 +50,7 @@ const DashboardList: React.FC = () => {
           return (
             <div
               key={d.id}
-              className="row"
+              className="row dashboard-list-item"
               style={{
                 alignItems: 'center',
                 justifyContent: 'space-between',
@@ -62,11 +62,11 @@ const DashboardList: React.FC = () => {
               }}
               onClick={() => setCurrentDashboard(d.id)}
             >
-              <div style={{ display: 'flex', flexDirection: 'column' }}>
+              <div className="dashboard-list-item-copy">
                 <span style={{ fontWeight: 600 }}>{d.name}</span>
                 {d.description && <span style={{ color: 'var(--muted)', fontSize: 12 }}>{d.description}</span>}
               </div>
-              <div className="row" style={{ gap: 6 }}>
+              <div className="row dashboard-list-item-actions">
                 <button
                   className="button secondary"
                   onClick={(e) => {

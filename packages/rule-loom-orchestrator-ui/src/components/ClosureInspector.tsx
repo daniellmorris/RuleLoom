@@ -42,10 +42,10 @@ export default function ClosureInspector({ closures }: ClosureInspectorProps) {
   }, [selectedClosure]);
 
   return (
-    <Group align="flex-start" gap="md" wrap="nowrap">
-      <Box w={260} maw={260}>
+    <div className="visualizer-layout visualizer-layout--closures">
+      <Box>
         <Text fw={500} style={{ marginBottom: 8 }}>Config closures</Text>
-        <ScrollArea h={480} style={{ paddingRight: 'var(--mantine-spacing-xs)' }}>
+        <ScrollArea className="visualizer-closure-list" style={{ paddingRight: 'var(--mantine-spacing-xs)' }}>
           <Stack gap={4}>
             {closures.map((closure, index) => (
               <NavLink
@@ -59,7 +59,7 @@ export default function ClosureInspector({ closures }: ClosureInspectorProps) {
           </Stack>
         </ScrollArea>
       </Box>
-      <Paper withBorder radius="md" p="lg" style={{ flex: 1, minHeight: 360 }}>
+      <Paper withBorder radius="md" p="lg" style={{ minHeight: 360 }}>
         {selectedClosure ? (
           <Stack gap="sm">
             <Group justify="space-between" align="flex-start">
@@ -117,7 +117,7 @@ export default function ClosureInspector({ closures }: ClosureInspectorProps) {
           </Stack>
         )}
       </Paper>
-    </Group>
+    </div>
   );
 }
 

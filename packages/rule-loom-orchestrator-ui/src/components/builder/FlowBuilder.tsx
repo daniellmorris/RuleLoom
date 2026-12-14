@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent } from 'react';
+import { useCallback, useMemo, useRef, useState, type DragEvent } from 'react';
 import {
   ActionIcon,
   Badge,
@@ -13,25 +13,31 @@ import {
   TextInput,
   Title,
 } from '@mantine/core';
+import { notifications } from '@mantine/notifications';
 import { IconDeviceFloppy, IconPlus } from '@tabler/icons-react';
 import ReactFlow, {
   Background,
   Connection,
+  EdgeChange,
+  NodeChange,
   Controls,
   Edge,
   MiniMap,
   Node,
   ReactFlowProvider,
   addEdge,
-  useEdgesState,
-  useNodesState,
+  applyEdgeChanges,
+  applyNodeChanges,
   useReactFlow,
 } from 'reactflow';
 import 'reactflow/dist/style.css';
-import type { ClosureDefinition, FlowDefinition } from '../../types/flow';
+import './FlowBuilder.css';
+import type { ClosureDefinition, FlowBranchStep, FlowDefinition, FlowStep } from '../../types/flow';
 import FlowSidebar from './FlowSidebar';
 import NodeInspector from './NodeInspector';
 import SimulationPanel from './SimulationPanel';
+import { readDraft, writeDraft } from './drafts';
+import { conditionSummary, createsCycle, draftSimulationConfig } from './simulationDraft';
 
 export type PaletteItem = { type: 'invoke' | 'branch'; label: string; closure?: string };
 
@@ -53,47 +59,41 @@ export type BuilderNodeData = {
 };
 
 interface FlowBuilderProps {
+  runnerId: string;
+  apiBase: string;
+  loadConfig: () => Promise<string>;
   flows: FlowDefinition[];
   closures: ClosureDefinition[];
 }
 
-function formatConditionSummary(condition: unknown): string {
-  try {
-    if (!condition) return '';
-    if (typeof condition === 'string') return condition;
-    if (Array.isArray(condition)) return condition.map(formatConditionSummary).join(' AND ');
-    if (typeof condition === 'object') {
-      const clause = condition as { closure?: string; negate?: boolean };
-      const prefix = clause.negate ? 'NOT ' : '';
-      return `${prefix}${clause.closure ?? 'condition'}`;
-    }
-    return String(condition);
-  } catch {
-    return '';
-  }
+function isBranchStep(step: FlowStep): step is FlowBranchStep {
+  return 'cases' in step && Array.isArray(step.cases);
 }
 
 function createNodeFromStep(step: FlowDefinition['steps'][number], index: number): Node<BuilderNodeData> {
-  const isBranch = step.type === 'branch';
-  const label = isBranch
-    ? `Branch (${step.cases.length + (step.otherwise ? 1 : 0)} paths)`
-    : `Invoke ${step.closure}`;
+  const inlineBranch = isBranchStep(step);
+  const branch = inlineBranch
+    ? { cases: step.cases, otherwise: step.otherwise }
+    : step.closure === 'core.branch' ? step.parameters ?? {} : undefined;
+  const label = branch
+    ? `Branch (${(Array.isArray(branch.cases) ? branch.cases.length : 0) + (Array.isArray(branch.otherwise) && branch.otherwise.length ? 1 : 0)} paths)`
+    : `Invoke ${inlineBranch ? 'core.branch' : step.closure}`;
   return {
     id: `step-${index}`,
     position: { x: index * 220, y: 120 },
     data: {
       label,
-      closure: isBranch ? undefined : step.closure,
-      assign: isBranch ? undefined : step.assign,
-      when: step.when ? formatConditionSummary(step.when) : undefined,
-      parameters: step.type === 'branch' ? undefined : JSON.stringify(step.parameters ?? {}, null, 2),
-      typeLabel: isBranch ? 'branch' : 'invoke',
+      closure: inlineBranch ? undefined : step.closure,
+      assign: inlineBranch ? undefined : step.assign,
+      when: !inlineBranch && step.when ? conditionSummary(step.when) : undefined,
+      parameters: branch ? JSON.stringify(branch, null, 2) : !inlineBranch && step.parameters ? JSON.stringify(step.parameters, null, 2) : '',
+      typeLabel: branch ? 'branch' : 'invoke',
     },
     style: {
-      border: `1px solid ${isBranch ? 'var(--mantine-color-purple-5)' : 'var(--mantine-color-indigo-5)'}`,
+      border: `1px solid ${branch ? 'var(--mantine-color-purple-5)' : 'var(--mantine-color-indigo-5)'}`,
       borderRadius: 12,
       padding: 12,
-      background: isBranch ? 'var(--mantine-color-purple-0)' : 'var(--mantine-color-indigo-0)',
+      background: branch ? 'var(--mantine-color-purple-0)' : 'var(--mantine-color-indigo-0)',
       minWidth: 180,
     },
   };
@@ -127,61 +127,67 @@ function createBlankFlow(seed: number): FlowBuilderFlowState {
   };
 }
 
-type FlowStateMap = Record<string, FlowBuilderFlowState>;
-
-function FlowBuilderCanvas({ flows, closures }: FlowBuilderProps) {
+function FlowBuilderCanvas({ flows, closures, runnerId, apiBase, loadConfig }: FlowBuilderProps) {
   const reactFlowWrapper = useRef<HTMLDivElement | null>(null);
   const { project } = useReactFlow();
-  const initialMap: FlowStateMap = useMemo(() => {
-    if (flows.length) return Object.fromEntries(flows.map((flow, idx) => [flow.name ?? `flow-${idx + 1}`, flowToState(flow, idx)]));
-    const blank = createBlankFlow(1);
-    return { [blank.id]: blank };
-  }, []);
+  const source = JSON.stringify(flows);
+  const [initial] = useState(() => {
+    const saved = readDraft(() => localStorage, runnerId, source);
+    const defaults = flows.length ? flows.map(flowToState) : [createBlankFlow(1)];
+    if (saved) {
+      const sources = new Map(defaults.map((flow) => [flow.id, flow.nodes]));
+      const flowStateMap = Object.fromEntries(Object.entries(saved.flowStateMap).map(([id, flow]) => {
+        const sourceNodes = new Map(sources.get(id)?.map((node) => [node.id, node.data]));
+        const nodes = flow.nodes.map((node) => {
+          const original = sourceNodes.get(node.id);
+          if (original?.typeLabel !== 'branch'
+            || (node.data.typeLabel !== 'branch' && node.data.closure !== 'core.branch')) return node;
+          return { ...node, data: { ...node.data, typeLabel: 'branch', parameters: node.data.parameters ?? original.parameters } };
+        });
+        return [id, { ...flow, nodes }];
+      }));
+      return { ...saved, flowStateMap };
+    }
+    return {
+      flowStateMap: Object.fromEntries(defaults.map((flow) => [flow.id, flow])),
+      activeFlowId: defaults[0].id,
+    };
+  });
+  const [flowStateMap, setFlowStateMap] = useState(initial.flowStateMap);
+  const [activeFlowId, setActiveFlowId] = useState(initial.activeFlowId);
 
-  const [flowStateMap, setFlowStateMap] = useState<FlowStateMap>(initialMap);
-  const initialActive = Object.keys(initialMap)[0] ?? 'draft-1';
-  const [activeFlowId, setActiveFlowId] = useState<string>(initialActive);
+  const saveDraft = () => {
+    try {
+      writeDraft(localStorage, runnerId, { source, flowStateMap, activeFlowId });
+      notifications.show({ title: 'Draft saved locally', message: 'This browser will restore the draft when you reopen the runner.' });
+    } catch {
+      notifications.show({ title: 'Could not save draft', message: 'Browser storage is unavailable or full.', color: 'red' });
+    }
+  };
 
-  const activeFlow = flowStateMap[activeFlowId] ?? flowStateMap[initialActive];
+  const activeFlow = flowStateMap[activeFlowId] ?? flowStateMap[initial.activeFlowId];
 
-  const [nodes, setNodes, onNodesChange] = useNodesState<BuilderNodeData>(activeFlow?.nodes ?? []);
-  const [edges, setEdges, onEdgesChange] = useEdgesState(activeFlow?.edges ?? []);
+  const nodes = activeFlow?.nodes ?? [];
+  const edges = activeFlow?.edges ?? [];
+  const updateActiveFlow = useCallback((update: (flow: FlowBuilderFlowState) => FlowBuilderFlowState) => {
+    setFlowStateMap((current) => {
+      const flow = current[activeFlowId];
+      return flow ? { ...current, [activeFlowId]: update(flow) } : current;
+    });
+  }, [activeFlowId]);
+  const onNodesChange = useCallback((changes: NodeChange[]) => {
+    updateActiveFlow((flow) => ({ ...flow, nodes: applyNodeChanges(changes, flow.nodes) }));
+  }, [updateActiveFlow]);
+  const onEdgesChange = useCallback((changes: EdgeChange[]) => {
+    updateActiveFlow((flow) => ({ ...flow, edges: applyEdgeChanges(changes, flow.edges) }));
+  }, [updateActiveFlow]);
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
   const [rightPanelTab, setRightPanelTab] = useState<string>('inspect');
 
-  const flowsHash = useMemo(() => JSON.stringify(flows ?? []), [flows]);
-
-  useEffect(() => {
-    setFlowStateMap((current) => {
-      if (!flows.length) {
-        const blank = createBlankFlow(1);
-        setActiveFlowId(blank.id);
-        return { [blank.id]: blank };
-      }
-      const nextEntries = flows.map((flow, idx) => {
-        const existing = current[flow.name ?? `flow-${idx + 1}`];
-        return [flow.name ?? `flow-${idx + 1}`, existing ?? flowToState(flow, idx)];
-      });
-      const nextMap = Object.fromEntries(nextEntries);
-      setActiveFlowId((currentId) => (nextMap[currentId] ? currentId : nextEntries[0]?.[0] ?? 'draft-1'));
-      return nextMap;
-    });
-  }, [flowsHash]);
-
-  useEffect(() => {
-    if (!activeFlow) return;
-    setNodes(activeFlow.nodes ?? []);
-    setEdges(activeFlow.edges ?? []);
+  const selectFlow = (id: string) => {
     setSelectedNodeId(null);
-  }, [activeFlowId, activeFlow, setNodes, setEdges]);
-
-  useEffect(() => {
-    if (!activeFlow) return;
-    setFlowStateMap((current) => ({
-      ...current,
-      [activeFlowId]: { ...activeFlow, nodes: [...nodes], edges: [...edges] },
-    }));
-  }, [activeFlowId, nodes, edges]);
+    setActiveFlowId(id);
+  };
 
   const selectedNode = useMemo(
     () => nodes.find((node) => node.id === selectedNodeId),
@@ -212,18 +218,19 @@ function FlowBuilderCanvas({ flows, closures }: FlowBuilderProps) {
         },
       };
 
-      setNodes((current) => {
-        const updated = [...current, newNode];
-        setEdges((edgeState) => {
-          if (current.length === 0) return edgeState;
-          const previousId = current[current.length - 1].id;
-          return [...edgeState, { id: `edge-${previousId}-${nodeId}`, source: previousId, target: nodeId }];
-        });
-        return updated;
+      updateActiveFlow((flow) => {
+        const previous = flow.nodes[flow.nodes.length - 1];
+        return {
+          ...flow,
+          nodes: [...flow.nodes, newNode],
+          edges: previous
+            ? [...flow.edges, { id: `edge-${previous.id}-${nodeId}`, source: previous.id, target: nodeId }]
+            : flow.edges,
+        };
       });
       setSelectedNodeId(nodeId);
     },
-    [nodes.length],
+    [nodes.length, updateActiveFlow],
   );
 
   const onDrop = useCallback(
@@ -248,154 +255,167 @@ function FlowBuilderCanvas({ flows, closures }: FlowBuilderProps) {
   }, []);
 
   const handleConnect = useCallback(
-    (connection: Edge | Connection) => setEdges((eds) => addEdge(connection, eds)),
-    [],
-  );
-
-  const handleUpdateNode = useCallback(
-    (id: string, data: Partial<BuilderNodeData>) => {
-      setNodes((current) => current.map((node) => (node.id === id ? { ...node, data: { ...node.data, ...data } } : node)));
+    (connection: Connection) => {
+      if (!connection.source || !connection.target) return;
+      if (createsCycle(edges, connection.source, connection.target)) {
+        notifications.show({ title: 'Connection would create a loop', message: 'Choose a step that does not connect back to the source.', color: 'red' });
+        return;
+      }
+      updateActiveFlow((flow) => ({ ...flow, edges: addEdge(connection, flow.edges) }));
     },
-    [],
+    [edges, updateActiveFlow],
   );
 
-  const handleDeleteNode = useCallback((id: string) => {
-    setNodes((current) => current.filter((node) => node.id !== id));
-    setEdges((current) => current.filter((edge) => edge.source !== id && edge.target !== id));
+  const handleUpdateNode = (id: string, data: Partial<BuilderNodeData>) => {
+    updateActiveFlow((flow) => ({
+      ...flow,
+      nodes: flow.nodes.map((node) => node.id === id ? { ...node, data: { ...node.data, ...data } } : node),
+    }));
+  };
+
+  const handleDeleteNode = (id: string) => {
+    updateActiveFlow((flow) => ({
+      ...flow,
+      nodes: flow.nodes.filter((node) => node.id !== id),
+      edges: flow.edges.filter((edge) => edge.source !== id && edge.target !== id),
+    }));
     setSelectedNodeId(null);
-  }, []);
+  };
 
   const handleCreateFlow = () => {
-    setFlowStates((current) => {
-      const draftCount = current.filter((flow) => flow.id.startsWith('draft')).length;
-      const newFlow = createBlankFlow(draftCount + 1);
-      setActiveFlowId(newFlow.id);
-      return [...current, newFlow];
-    });
+    let seed = 1;
+    while (flowStateMap[`draft-${seed}`]) seed += 1;
+    const newFlow = createBlankFlow(seed);
+    setFlowStateMap((current) => ({ ...current, [newFlow.id]: newFlow }));
+    selectFlow(newFlow.id);
   };
 
   const handleChangeFlowMeta = (patch: Partial<Pick<FlowBuilderFlowState, 'name' | 'description'>>) => {
-    if (!activeFlow) return;
-    setFlowStates((current) =>
-      current.map((flow) => (flow.id === activeFlow.id ? { ...flow, ...patch } : flow)),
-    );
+    updateActiveFlow((flow) => ({ ...flow, ...patch }));
   };
 
   return (
-    <Group align="flex-start" gap="md" wrap="nowrap">
-      <FlowSidebar
-        flows={flowStates}
-        activeFlowId={activeFlowId}
-        closures={closures}
-        onSelectFlow={(id) => setActiveFlowId(id)}
-        onCreateFlow={handleCreateFlow}
-        onAddNode={addNode}
-      />
+    <div className="builder-container">
+      <div className="builder-layout">
+        <FlowSidebar
+          flows={Object.values(flowStateMap)}
+          activeFlowId={activeFlowId}
+          closures={closures}
+          onSelectFlow={selectFlow}
+          onCreateFlow={handleCreateFlow}
+          onAddNode={addNode}
+        />
 
-      <Box style={{ flex: 1 }}>
-        <Stack gap="sm" style={{ height: '100%' }}>
-          <Group justify="space-between" align="center">
-            <Stack gap={2}>
-              <Title order={5}>Canvas</Title>
-              <Text size="sm" c="dimmed">
-                Drag closures from the palette, wire steps together, and edit properties in the inspector.
-              </Text>
-            </Stack>
-            <Group gap="xs">
-              <Button variant="light" leftSection={<IconDeviceFloppy size={16} />}>
-                Save draft locally
-              </Button>
-              <ActionIcon variant="subtle" color="red" aria-label="Clear flow" onClick={() => handleCreateFlow()}>
-                <IconPlus size={16} />
-              </ActionIcon>
+        <Box className="builder-workspace">
+          <Stack gap="sm" style={{ height: '100%' }}>
+            <Group justify="space-between" align="center">
+              <Stack gap={2}>
+                <Title order={5}>Canvas</Title>
+                <Text size="sm" c="dimmed">
+                  Drag closures from the palette, wire steps together, and edit properties in the inspector.
+                </Text>
+              </Stack>
+              <Group gap="xs">
+                <Button variant="light" leftSection={<IconDeviceFloppy size={16} />} onClick={saveDraft}>
+                  Save draft locally
+                </Button>
+                <ActionIcon variant="subtle" color="red" aria-label="New flow" onClick={handleCreateFlow}>
+                  <IconPlus size={16} />
+                </ActionIcon>
+              </Group>
             </Group>
-          </Group>
 
-          <Group align="flex-start" gap="md" wrap="nowrap" style={{ height: 620 }}>
-            <Box
-              ref={reactFlowWrapper}
-              style={{ flex: 1, height: '100%', border: '1px solid var(--mantine-color-dark-5)', borderRadius: 12 }}
-            >
-              <ReactFlow
-                nodes={nodes}
-                edges={edges}
-                onNodesChange={onNodesChange}
-                onEdgesChange={onEdgesChange}
-                onConnect={handleConnect}
-                onDrop={onDrop}
-                onDragOver={onDragOver}
-                onNodeClick={(_, node) => setSelectedNodeId(node.id)}
-                fitView
-                panOnScroll
-                snapToGrid
-                snapGrid={[16, 16]}
+            <div className="builder-editor">
+              <Box
+                ref={reactFlowWrapper}
+                className="builder-graph"
               >
-                <MiniMap pannable zoomable />
-                <Controls />
-                <Background gap={16} color="#2a2d34" />
-              </ReactFlow>
-            </Box>
+                <ReactFlow
+                  nodes={nodes}
+                  edges={edges}
+                  onNodesChange={onNodesChange}
+                  onEdgesChange={onEdgesChange}
+                  onConnect={handleConnect}
+                  onDrop={onDrop}
+                  onDragOver={onDragOver}
+                  onNodeClick={(_, node) => setSelectedNodeId(node.id)}
+                  fitView
+                  panOnScroll
+                  snapToGrid
+                  snapGrid={[16, 16]}
+                >
+                  <MiniMap pannable zoomable />
+                  <Controls />
+                  <Background gap={16} color="#2a2d34" />
+                </ReactFlow>
+              </Box>
 
-            <Box w={320} p="md" style={{ border: '1px solid var(--mantine-color-dark-5)', borderRadius: 12 }}>
-              <Tabs value={rightPanelTab} onChange={(value) => setRightPanelTab(value ?? 'inspect')}>
-                <Tabs.List grow>
-                  <Tabs.Tab value="inspect">Inspector</Tabs.Tab>
-                  <Tabs.Tab value="simulate">Simulation</Tabs.Tab>
-                </Tabs.List>
-                <Tabs.Panel value="inspect">
-                  <Stack gap="sm" mt="sm" style={{ height: '100%' }}>
-                    <Group justify="space-between" align="center">
-                      <Title order={6} size="sm">
-                        Inspector
-                      </Title>
-                      <Badge color="gray" variant="light">
-                        {nodes.length} node{nodes.length === 1 ? '' : 's'}
-                      </Badge>
-                    </Group>
-                    <Stack gap="xs">
-                      <TextInput
-                        label="Flow name"
-                        value={activeFlow?.name ?? ''}
-                        onChange={(event) => handleChangeFlowMeta({ name: event.currentTarget.value })}
-                      />
-                      <TextInput
-                        label="Description"
-                        value={activeFlow?.description ?? ''}
-                        onChange={(event) => handleChangeFlowMeta({ description: event.currentTarget.value })}
-                      />
+              <Box p="md" className="builder-inspector" style={{ border: '1px solid var(--mantine-color-dark-5)', borderRadius: 12 }}>
+                <Tabs value={rightPanelTab} onChange={(value) => setRightPanelTab(value ?? 'inspect')}>
+                  <Tabs.List grow>
+                    <Tabs.Tab value="inspect">Inspector</Tabs.Tab>
+                    <Tabs.Tab value="simulate">Simulation</Tabs.Tab>
+                  </Tabs.List>
+                  <Tabs.Panel value="inspect">
+                    <Stack gap="sm" mt="sm" style={{ height: '100%' }}>
+                      <Group justify="space-between" align="center">
+                        <Title order={6} size="sm">
+                          Inspector
+                        </Title>
+                        <Badge color="gray" variant="light">
+                          {nodes.length} node{nodes.length === 1 ? '' : 's'}
+                        </Badge>
+                      </Group>
+                      <Stack gap="xs">
+                        <TextInput
+                          label="Flow name"
+                          value={activeFlow?.name ?? ''}
+                          onChange={(event) => handleChangeFlowMeta({ name: event.currentTarget.value })}
+                        />
+                        <TextInput
+                          label="Description"
+                          value={activeFlow?.description ?? ''}
+                          onChange={(event) => handleChangeFlowMeta({ description: event.currentTarget.value })}
+                        />
+                      </Stack>
+                      <Divider label="Node details" labelPosition="center" />
+                      <ScrollArea h={380} type="auto">
+                        <NodeInspector
+                          node={selectedNode}
+                          closures={closures}
+                          onUpdate={handleUpdateNode}
+                          onDelete={handleDeleteNode}
+                        />
+                      </ScrollArea>
+                      {!selectedNode && (
+                        <Text size="sm" c="dimmed">
+                          Select or drop a node to edit its configuration.
+                        </Text>
+                      )}
                     </Stack>
-                    <Divider label="Node details" labelPosition="center" />
-                    <ScrollArea h={380} type="auto">
-                      <NodeInspector
-                        node={selectedNode}
-                        closures={closures}
-                        onUpdate={handleUpdateNode}
-                        onDelete={handleDeleteNode}
-                      />
-                    </ScrollArea>
-                    {!selectedNode && (
-                      <Text size="sm" c="dimmed">
-                        Select or drop a node to edit its configuration.
-                      </Text>
-                    )}
-                  </Stack>
-                </Tabs.Panel>
-                <Tabs.Panel value="simulate">
-                  <SimulationPanel flowName={activeFlow?.name} nodes={nodes} />
-                </Tabs.Panel>
-              </Tabs>
-            </Box>
-          </Group>
-        </Stack>
-      </Box>
-    </Group>
+                  </Tabs.Panel>
+                  <Tabs.Panel value="simulate">
+                    <SimulationPanel
+                      key={activeFlowId}
+                      flowName={activeFlow?.name ?? activeFlowId}
+                      apiBase={apiBase}
+                      loadConfig={async () => activeFlow ? draftSimulationConfig(await loadConfig(), activeFlow) : loadConfig()}
+                    />
+                  </Tabs.Panel>
+                </Tabs>
+              </Box>
+            </div>
+          </Stack>
+        </Box>
+      </div>
+    </div>
   );
 }
 
 export default function FlowBuilder(props: FlowBuilderProps) {
   return (
     <ReactFlowProvider>
-      <FlowBuilderCanvas {...props} />
+      <FlowBuilderCanvas key={JSON.stringify([props.runnerId, props.flows])} {...props} />
     </ReactFlowProvider>
   );
 }

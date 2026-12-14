@@ -3,6 +3,9 @@ import * as yaml from "js-yaml";
 import { nanoid } from "../utils/id";
 import { applyMissingAutoLayout, applyMissingTriggerLayout } from "../utils/autoLayout";
 import { walkFlow, type StepVisit } from "./walk";
+import { useFlowStore } from "./flowStore";
+import { useSimulationStore } from './simulationStore';
+import { expandYamlAliases } from "../utils/yamlTree";
 
 export type Meta = {
   x?: number;
@@ -17,6 +20,7 @@ export type Meta = {
 export type CanvasNote = { id: string; x: number; y: number; text: string };
 export type StepWithMeta = any & { $meta?: Meta };
 export type FlowWithMeta = {
+  type?: string;
   name: string;
   steps: StepWithMeta[];
   $meta?: { id?: string; x?: number; y?: number; disconnected?: { steps: StepWithMeta[] }[]; notes?: CanvasNote[] };
@@ -123,11 +127,14 @@ export interface AppState {
 }
 
 function normalizeApp(app: Partial<AppState>): AppState {
+  const { view: _view, ...document } = app;
   return {
+    ...document,
     version: app.version ?? 1,
     plugins: Array.isArray(app.plugins) ? app.plugins : [],
     inputs: Array.isArray(app.inputs) ? app.inputs : [],
-    closures: Array.isArray(app.closures) ? app.closures : [],
+    closures: Array.isArray(app.closures) ? app.closures.map((closure) =>
+      !closure.type && Array.isArray(closure.steps) ? { ...closure, type: "flow" } : closure) : [],
     flows: Array.isArray(app.flows) ? app.flows : [],
     dashboards: app.dashboards ?? defaultDashboards
   };
@@ -162,10 +169,12 @@ interface AppStore {
   addDisconnected: (flowName: string, steps: StepWithMeta[]) => void;
   addTrigger: (type: string, flowName: string) => void;
   addClosureStep: (collection: "flows" | "closures", idx: number, closureName: string) => void;
+  updateStepAssign: (flowName: string, nodeId: string, target: string) => void;
   updateStepParam: (flowName: string, nodeId: string, key: string, value: any) => void;
   updateTriggerField: (triggerId: string, key: string, value: any) => void;
   updateInputConfig: (inputIdx: number, key: string, value: any) => void;
   updateInputId: (inputIdx: number, id: string) => void;
+  removeInputTrigger: (triggerId: string) => void;
   removeInputInstance: (inputIdx: number) => void;
 }
 
@@ -173,7 +182,7 @@ type OperationResult = { ok: true } | { ok: false; error: string };
 
 const defaultState: AppState = {
   version: 1,
-  plugins: [],
+  plugins: [{ source: "file", path: "./plugins/rule-loom-core" }],
   inputs: [],
   closures: [],
   flows: [
@@ -229,31 +238,39 @@ export function buildNodeIndex(flow: FlowWithMeta): NodeIndex {
   return index;
 }
 
+function uniqueNodeId(preferred: string | undefined, used: Set<string>): string {
+  let id = preferred ?? nanoid();
+  while (used.has(id)) id = nanoid();
+  used.add(id);
+  return id;
+}
+
+function seedStepIds(flow: FlowWithMeta, used: Set<string>) {
+  for (const { step } of walkFlow(flow).steps) {
+    ensureStepMeta(step);
+    step.$meta!.id = uniqueNodeId(step.$meta!.id, used);
+  }
+}
+
 function parse(text: string): AppState {
-  const obj = yaml.load(text) as any;
-  const seedIds = (steps: StepWithMeta[]) => {
-    steps.forEach((s) => {
-      ensureStepMeta(s);
-      if (Array.isArray(s.cases)) {
-        s.cases.forEach((c: any) => {
-          if (Array.isArray(c.when)) seedIds(c.when);
-          if (Array.isArray(c.then)) seedIds(c.then);
-          if (Array.isArray(c.steps)) seedIds(c.steps);
-        });
+  const obj = expandYamlAliases(yaml.load(text)) as any;
+  const nodeIds = new Set<string>();
+  const seedFlow = (f: FlowWithMeta) => {
+    for (const { step } of walkFlow(f).steps) {
+      if (step.closure !== "core.for-each") continue;
+      for (const name of ["collection", "steps"]) {
+        if (Object.prototype.hasOwnProperty.call(step, name)) {
+          (step.parameters ??= {})[name] = step[name];
+          delete step[name];
+        }
       }
-      if (Array.isArray((s as any).otherwise)) seedIds((s as any).otherwise as any);
-      Object.values(s.parameters ?? {}).forEach((p: any) => {
-        if (p?.steps) seedIds(p.steps);
-        if (p?.$call?.steps) seedIds(p.$call.steps);
-      });
-    });
-  };
-  const seedFlow = (f: any) => {
+    }
     applyMissingAutoLayout(f);
     ensureFlowMeta(f);
-    seedIds(f.steps ?? []);
-    (f?.$meta?.disconnected ?? []).forEach((d: any) => seedIds(d.steps ?? []));
-    f.$meta.notes = (f.$meta.notes ?? []).map((note: any) => ({
+    const meta = f.$meta!;
+    meta.id = uniqueNodeId(meta.id, nodeIds);
+    seedStepIds(f, nodeIds);
+    meta.notes = (meta.notes ?? []).map((note: any) => ({
       id: note.id ?? nanoid(),
       x: typeof note.x === "number" ? note.x : 120,
       y: typeof note.y === "number" ? note.y : 120,
@@ -278,19 +295,12 @@ function parse(text: string): AppState {
     inp.triggers = inp.triggers ?? [];
     inp.triggers.forEach((t: any) => {
       t.$meta = t.$meta ?? {};
-      t.$meta.id = t.$meta.id ?? nanoid();
+      t.$meta.id = uniqueNodeId(t.$meta.id, nodeIds);
     });
   });
   applyMissingTriggerLayout(obj?.inputs ?? [], obj?.flows ?? []);
 
-  return {
-    version: obj?.version ?? 1,
-    plugins: obj?.plugins ?? [],
-    inputs: obj?.inputs ?? [],
-    closures: obj?.closures ?? [],
-    flows: obj?.flows ?? [],
-    dashboards: obj?.dashboards ?? defaultDashboards
-  };
+  return normalizeApp(obj ?? {});
 }
 
 function dump(app: AppState): string {
@@ -375,202 +385,103 @@ function detachChain(
     len = 1;
   }
   const chain = tgt.arr.splice(tgt.idx, len);
-  if (typeof tgt.discIdx === "number" && tgt.arr.length === 0) {
-    ensureFlowMeta(flow);
-    const disc = flow.$meta!.disconnected ?? [];
-    disc.splice(tgt.discIdx, 1);
-    flow.$meta = { ...(flow.$meta ?? {}), disconnected: disc };
+  const fragments = flow.$meta?.disconnected;
+  if (tgt.discIdx !== undefined && fragments?.[tgt.discIdx]?.steps === tgt.arr && !tgt.arr.length) {
+    fragments.splice(tgt.discIdx, 1);
   }
   return { chain, flow };
 }
 
-function reseedMetaIds(steps: StepWithMeta[]) {
-  steps.forEach((s) => {
-    s.$meta = s.$meta ?? {};
-    s.$meta.id = nanoid();
-    // ensure embedded steps keep closure/type if present
-    if (!s.closure && s.type) s.closure = s.type;
-    if (Array.isArray(s.cases)) s.cases.forEach((c: any) => reseedMetaIds(c.steps ?? []));
-    if (Array.isArray((s as any).otherwise)) reseedMetaIds((s as any).otherwise as any);
-    Object.values(s.parameters ?? {}).forEach((p: any) => {
-      if (p?.steps) reseedMetaIds(p.steps);
-      if (p?.$call?.steps) reseedMetaIds(p.$call.steps);
-    });
-  });
-}
-
 function moveChain(flow: FlowWithMeta, sourcePath: string, targetPath: string): boolean {
-  ensureFlowMeta(flow);
-  const meta = flow.$meta!;
-  const src = resolveStepArray(flow, sourcePath);
-  const tgt = resolveStepArray(flow, targetPath);
-  if (!src || !tgt || !flow.steps) return false;
-  // prevent ancestor/descendant cycles
-  const isBoundaryPrefix = (a: string, b: string) => b === a || b.startsWith(a + ".");
-  if (isBoundaryPrefix(sourcePath, targetPath) || isBoundaryPrefix(targetPath, sourcePath)) return false;
+  const source = resolveStepArray(flow, sourcePath);
+  const target = resolveStepArray(flow, targetPath);
+  if (!source || !target || target.idx < 0 || sourcePath === targetPath
+      || targetPath.startsWith(sourcePath + ".") || sourcePath.startsWith(targetPath + ".")) return false;
 
-  const isSrcMain = src.arr === flow.steps;
-  const isTgtMain = tgt.arr === flow.steps;
-
-  // Case 1: source and target both in main (start treated as idx -1); target must be after source
-  if (isSrcMain && isTgtMain) {
-    const sIdx = src.idx;
-    const tIdx = tgt.idx;
-    if (tIdx <= sIdx) return false;
-    const steps = flow.steps;
-    const head = sIdx === -1 ? [] : steps.slice(0, sIdx + 1);
-    const orphan = steps.slice(sIdx + 1, tIdx);
-    const tail = steps.slice(tIdx);
-    flow.steps = [...head, ...tail];
-    if (orphan.length) {
-      const disc = meta.disconnected ?? [];
-      disc.push({ steps: orphan });
-      flow.$meta = { ...(meta ?? {}), disconnected: disc };
-    }
+  if (source.arr === target.arr) {
+    if (target.idx <= source.idx) return false;
+    const skipped = source.arr.splice(source.idx + 1, target.idx - source.idx - 1);
+    if (skipped.length) (flow.$meta!.disconnected ??= []).push({ steps: skipped });
     return true;
   }
 
-  // Case 2: source in disconnected, target in main -> splice chain before target
-  if (!isSrcMain && isTgtMain && src.arr && tgt.arr) {
-    const chain = src.arr.slice(src.idx);
-    src.arr.splice(src.idx, chain.length);
-    if (typeof src.discIdx === "number" && src.arr.length === 0) {
-      const discList = meta.disconnected ?? [];
-      discList.splice(src.discIdx, 1);
-      flow.$meta = { ...(meta ?? {}), disconnected: discList };
-    }
-    const tIdx = tgt.idx;
-    const steps = flow.steps;
-    const before = steps.slice(0, tIdx);
-    const after = steps.slice(tIdx);
-    flow.steps = [...before, ...chain, ...after];
-    return true;
-  }
-
-  // Case 3: source main, target in disconnected -> attach that fragment after source, orphan everything after source
-  if (isSrcMain && !isTgtMain && tgt.arr) {
-    const steps = flow.steps;
-    const sIdx = src.idx;
-    const head = steps.slice(0, sIdx + 1);
-    const orphan = steps.slice(sIdx + 1);
-    const attach = tgt.arr.slice(tgt.idx);
-    tgt.arr.splice(tgt.idx, attach.length);
-    if (typeof tgt.discIdx === "number" && tgt.arr.length === 0) {
-      const discList = meta.disconnected ?? [];
-      discList.splice(tgt.discIdx, 1);
-      flow.$meta = { ...(meta ?? {}), disconnected: discList };
-    }
-    flow.steps = [...head, ...attach];
-    if (orphan.length) {
-      const disc = meta.disconnected ?? [];
-      disc.push({ steps: orphan });
-      flow.$meta = { ...(meta ?? {}), disconnected: disc };
-    }
-    return true;
-  }
-
-  // Case 4: both disconnected -> splice source chain after target in target array
-  if (!isSrcMain && !isTgtMain && src.arr && tgt.arr) {
-    // Same fragment: reorder similar to main flow
-    if (src.arr === tgt.arr) {
-      const sIdx = src.idx;
-      const tIdx = tgt.idx;
-      if (tIdx <= sIdx) return false;
-      const head = src.arr.slice(0, sIdx + 1);
-      const orphan = src.arr.slice(sIdx + 1, tIdx);
-      const tail = src.arr.slice(tIdx);
-      src.arr.length = 0;
-      src.arr.push(...head, ...tail);
-      if (orphan.length) {
-        const disc = meta.disconnected ?? [];
-        disc.push({ steps: orphan });
-        flow.$meta = { ...(meta ?? {}), disconnected: disc };
-      }
-      return true;
-    }
-
-    // Different fragments: splice source chain before target in target fragment
-    const chain = src.arr.slice(src.idx);
-    src.arr.splice(src.idx, chain.length);
-    if (typeof src.discIdx === "number" && src.arr.length === 0) {
-      const discList = meta.disconnected ?? [];
-      discList.splice(src.discIdx, 1);
-      flow.$meta = { ...(meta ?? {}), disconnected: discList };
-    }
-    const insertPos = Math.max(0, Math.min(tgt.idx, tgt.arr.length));
-    tgt.arr.splice(insertPos, 0, ...chain);
-    return true;
-  }
-
-  return false;
+  const step = source.arr[source.idx];
+  const detached = detachChain(flow, targetPath);
+  if (!detached || (step && !walkFlow(flow).steps.some((visit) => visit.step === step))) return false;
+  source.arr.splice(source.idx + 1, 0, ...detached.chain);
+  return true;
 }
 
-function attachCallChainByPath(flow: FlowWithMeta, callerPath: string, paramName: string, targetPath: string) {
+function attachCallChainByPath(flow: FlowWithMeta, callerPath: string, paramName: string, targetPath: string): boolean {
   const isBoundaryPrefix = (a: string, b: string) => b === a || b.startsWith(a + ".") || a === b;
-  if (isBoundaryPrefix(callerPath, targetPath) || isBoundaryPrefix(targetPath, callerPath)) return;
+  if (isBoundaryPrefix(callerPath, targetPath) || isBoundaryPrefix(targetPath, callerPath)) return false;
   const caller = getStep(flow, callerPath);
   const callerCtx = resolveStepArray(flow, callerPath);
-  if (!caller) return;
+  if (!caller || callerPath === "start") return false;
   const detached = detachChain(flow, targetPath, callerCtx ?? undefined);
-  if (!detached) return;
-  reseedMetaIds(detached.chain);
+  if (!detached || !walkFlow(flow).steps.some(({ step }) => step === caller)) return false;
   caller.parameters = caller.parameters ?? {};
   caller.parameters[paramName] = { $call: { steps: detached.chain } };
+  return true;
 }
 
-function attachFlowStepsChainByPath(flow: FlowWithMeta, callerPath: string, paramName: string, targetPath: string) {
-  const isBoundaryPrefix = (a: string, b: string) => b === a || b.startsWith(a + ".") || a === b;
-  if (isBoundaryPrefix(callerPath, targetPath) || isBoundaryPrefix(targetPath, callerPath)) return;
-  const caller = getStep(flow, callerPath);
-  const callerCtx = resolveStepArray(flow, callerPath);
-  if (!caller) return;
-  const detached = detachChain(flow, targetPath, callerCtx ?? undefined);
-  if (!detached) return;
-  reseedMetaIds(detached.chain);
-
-  const segments: (string | number)[] = [];
-  paramName.split('.').forEach((part) => {
-    const regex = /([\w$]+)(\[(\d+)\])?/g;
-    let m: RegExpExecArray | null;
-    while ((m = regex.exec(part)) !== null) {
-      if (m[1]) segments.push(m[1]);
-      if (m[3] !== undefined) segments.push(Number(m[3]));
-    }
-  });
-
-  caller.parameters = caller.parameters ?? {};
-  let cursor: any = caller.parameters;
-  for (let i = 0; i < segments.length; i++) {
-    const seg = segments[i];
-    const last = i === segments.length - 1;
-    if (last) {
-      if (typeof seg === 'number') {
-        if (!Array.isArray(cursor)) cursor = [];
-        cursor[seg] = detached.chain;
-      } else {
-        cursor[seg] = detached.chain;
-      }
-      break;
-    }
-    const nextSeg = segments[i + 1];
-    if (typeof seg === 'number') {
-      if (!Array.isArray(cursor)) {
-        // reattach to parent if lost
-        return;
-      }
-      cursor[seg] = cursor[seg] ?? (typeof nextSeg === 'number' ? [] : {});
-      cursor = cursor[seg];
-    } else {
-      cursor[seg] = cursor[seg] ?? (typeof nextSeg === 'number' ? [] : {});
-      cursor = cursor[seg];
-    }
+function flowStepsTarget(step: StepWithMeta, path: string) {
+  const segments = path.match(/[\w$]+/g) ?? [];
+  const key = segments.pop();
+  if (!key) return;
+  let parent = Array.isArray(step.cases) ? step : (step.parameters ??= {});
+  for (const segment of segments) {
+    const child = parent[segment];
+    if (!child || typeof child !== "object") return;
+    parent = child;
   }
+  return { parent, key };
+}
+
+function attachFlowStepsChainByPath(flow: FlowWithMeta, callerPath: string, paramName: string, targetPath: string): OperationResult {
+  if (callerPath === targetPath || callerPath.startsWith(targetPath + ".")) {
+    return { ok: false, error: "Cannot attach a step to itself or one of its descendants." };
+  }
+  const caller = getStep(flow, callerPath);
+  const target = caller && callerPath !== "start" && flowStepsTarget(caller, paramName);
+  if (!target) return { ok: false, error: "Connection not found." };
+  const existing = target.parent[target.key];
+  if ((Array.isArray(existing) && existing.length) || (Array.isArray(existing?.steps) && existing.steps.length)) {
+    return { ok: false, error: "Remove existing connection first." };
+  }
+  const detached = detachChain(flow, targetPath, resolveStepArray(flow, callerPath) ?? undefined);
+  if (!detached || !walkFlow(flow).steps.some(({ step }) => step === caller)) {
+    return { ok: false, error: "Unable to move chain without detaching its parent." };
+  }
+  target.parent[target.key] = detached.chain;
+  return { ok: true };
+}
+
+function editIndexedStep(
+  app: AppState,
+  flowName: string,
+  nodeId: string,
+  edit: (flow: FlowWithMeta, path: string) => void,
+): AppState {
+  const where = findFlowOrClosure(app, flowName);
+  if (!where) return app;
+  const list = [...app[where.kind]];
+  const flow: FlowWithMeta = JSON.parse(JSON.stringify(list[where.idx]));
+  const path = buildNodeIndex(flow).pathById[nodeId];
+  if (!path) return app;
+  edit(flow, path);
+  list[where.idx] = flow;
+  return { ...app, [where.kind]: list };
 }
 
 function setStepParam(flow: FlowWithMeta, path: string, key: string, value: any) {
   const step = getStep(flow, path);
   if (!step) return;
-  step.parameters = { ...(step.parameters ?? {}), [key]: value };
+  if ((Array.isArray(step.cases) || step.type === "branch") && (key === "cases" || key === "otherwise")) {
+    step[key] = value;
+  } else {
+    step.parameters = { ...(step.parameters ?? {}), [key]: value };
+  }
 }
 
 function findFlowOrClosure(app: AppState, name: string): { kind: "flows" | "closures"; idx: number } | null {
@@ -599,9 +510,10 @@ function findStepById(flow: FlowWithMeta, id: string): { step: StepWithMeta | nu
   return visit ? { step: visit.step, path: visit.path } : { step: null, path: null };
 }
 
-function disconnectedGuard(loc?: NodeIndexEntry): string | null {
+function disconnectedGuard(flow: FlowWithMeta, loc?: NodeIndexEntry): string | null {
   if (!loc) return "Node not found";
-  if (typeof loc.discIdx === "number" && (loc.idx ?? 0) > 0) {
+  if (loc.discIdx !== undefined && (loc.idx ?? 0) > 0
+      && flow.$meta?.disconnected?.[loc.discIdx]?.steps === loc.arr) {
     return "Node must be the first step in a disconnected chain before connecting.";
   }
   return null;
@@ -609,7 +521,17 @@ function disconnectedGuard(loc?: NodeIndexEntry): string | null {
 
 export const useAppStore = create<AppStore>((set, get) => ({
   app: defaultState,
-  loadYaml: (text) => set({ app: normalizeApp(parse(text)) }),
+  loadYaml: (text) => {
+    const app = parse(text);
+    useSimulationStore.setState({ result: undefined });
+    useFlowStore.setState({
+      activeMode: app.flows.length === 0 && app.closures.length > 0 ? 'closure' : 'flow',
+      activeFlowId: 0,
+      activeClosureId: 0,
+      selection: { nodeId: null },
+    });
+    set({ app });
+  },
   toYaml: () => dump(normalizeApp(get().app)),
   setView: (view) => set((state) => ({ app: { ...state.app, view } })),
   setPlugins: (plugins) =>
@@ -628,7 +550,7 @@ export const useAppStore = create<AppStore>((set, get) => ({
     }),
   addClosure: (name = "New Closure") =>
     set((state) => {
-      const closures = [...state.app.closures, { name, steps: [], $meta: { id: nanoid(), x: 60, y: 120, disconnected: [], notes: [] } }];
+      const closures = [...state.app.closures, { type: "flow", name, steps: [], $meta: { id: nanoid(), x: 60, y: 120, disconnected: [], notes: [] } }];
       return { app: { ...state.app, closures } };
     }),
   setCurrentDashboard: (id) =>
@@ -684,8 +606,36 @@ export const useAppStore = create<AppStore>((set, get) => ({
     }),
   renameClosure: (idx, name) =>
     set((state) => {
-      const closures = state.app.closures.map((f, i) => (i === idx ? { ...f, name } : f));
-      return { app: { ...state.app, closures } };
+      const oldName = state.app.closures[idx]?.name;
+      const nextName = name.trim();
+      if (!oldName || !nextName || oldName === nextName || state.app.closures.some((item) => item.name === nextName)) return state;
+      const { flows, closures } = structuredClone({ flows: state.app.flows, closures: state.app.closures });
+      closures[idx].name = nextName;
+      const visited = new WeakSet<object>();
+      const renameCalls = (value: unknown) => {
+        if (!value || typeof value !== "object" || visited.has(value)) return;
+        visited.add(value);
+        if (Array.isArray(value)) {
+          value.forEach(renameCalls);
+          return;
+        }
+        const params = value as Record<string, unknown>;
+        const call = params.$call as { name?: unknown } | undefined;
+        if (call?.name === oldName) call.name = nextName;
+        Object.values(params).forEach(renameCalls);
+      };
+      [...flows, ...closures].forEach((flow) => {
+        walkFlow(flow).steps.forEach(({ step }) => {
+          if (step.closure === oldName) step.closure = nextName;
+          const conditions = Array.isArray(step.when) ? step.when : [step.when];
+          for (const condition of conditions) {
+            if (condition?.closure === oldName) condition.closure = nextName;
+            renameCalls(condition?.parameters);
+          }
+          renameCalls(step.parameters);
+        });
+      });
+      return { app: { ...state.app, flows, closures } };
     }),
   removeFlow: (idx) =>
     set((state) => {
@@ -708,7 +658,7 @@ export const useAppStore = create<AppStore>((set, get) => ({
         const index = buildNodeIndex(copy);
         const fromLoc = index.byId[fromId];
         const tgtLoc = index.byId[targetId];
-        const guard = disconnectedGuard(tgtLoc);
+        const guard = disconnectedGuard(copy, tgtLoc);
         if (!fromLoc || !tgtLoc || guard) {
           outcome = { ok: false, error: guard ?? "Node not found" };
           return f;
@@ -719,9 +669,9 @@ export const useAppStore = create<AppStore>((set, get) => ({
           outcome = { ok: false, error: "Remove existing connection first." };
           return f;
         }
-        attachCallChainByPath(copy, fromLoc.path, paramName, tgtLoc.path);
-        outcome = { ok: true };
-        return copy;
+        const moved = attachCallChainByPath(copy, fromLoc.path, paramName, tgtLoc.path);
+        outcome = moved ? { ok: true } : { ok: false, error: "Unable to connect this step." };
+        return moved ? copy : f;
       });
       return { app: { ...state.app, [where.kind]: list } as AppState };
     });
@@ -738,20 +688,13 @@ export const useAppStore = create<AppStore>((set, get) => ({
         const index = buildNodeIndex(copy);
         const fromLoc = index.byId[fromId];
         const tgtLoc = index.byId[targetId];
-        const guard = disconnectedGuard(tgtLoc);
+        const guard = disconnectedGuard(copy, tgtLoc);
         if (!fromLoc || !tgtLoc || guard) {
           outcome = { ok: false, error: guard ?? "Node not found" };
           return f;
         }
-        const fromStep = getStep(copy, fromLoc.path);
-        const existing = fromStep?.parameters?.[paramName];
-        if (existing && ((Array.isArray(existing) && existing.length) || (Array.isArray(existing?.steps) && existing.steps.length))) {
-          outcome = { ok: false, error: "Remove existing connection first." };
-          return f;
-        }
-        attachFlowStepsChainByPath(copy, fromLoc.path, paramName, tgtLoc.path);
-        outcome = { ok: true };
-        return copy;
+        outcome = attachFlowStepsChainByPath(copy, fromLoc.path, paramName, tgtLoc.path);
+        return outcome.ok ? copy : f;
       });
       return { app: { ...state.app, [where.kind]: list } as AppState };
     });
@@ -768,7 +711,7 @@ export const useAppStore = create<AppStore>((set, get) => ({
         const index = buildNodeIndex(copy);
         const srcLoc = index.byId[sourceId];
         const tgtLoc = index.byId[targetId];
-        const guard = disconnectedGuard(tgtLoc);
+        const guard = disconnectedGuard(copy, tgtLoc);
         if (!srcLoc || !tgtLoc || guard) {
           outcome = { ok: false, error: guard ?? "Node not found" };
           return f;
@@ -776,14 +719,16 @@ export const useAppStore = create<AppStore>((set, get) => ({
         // prevent overriding existing "next" without removal
         const walk = walkFlow(copy);
         const arrMeta = walk.arrays.find((a) => a.stepPaths.includes(srcLoc.path));
-        const nextPath = arrMeta?.stepPaths[arrMeta.stepPaths.indexOf(srcLoc.path) + 1];
+        const nextPath = srcLoc.kind === "start"
+          ? walk.arrays.find(({ pathPrefix }) => pathPrefix === "")?.stepPaths[0]
+          : arrMeta?.stepPaths[arrMeta.stepPaths.indexOf(srcLoc.path) + 1];
         if (nextPath && nextPath !== tgtLoc.path) {
           outcome = { ok: false, error: "Remove existing next connection first." };
           return f;
         }
         const moved = moveChain(copy, srcLoc.path, tgtLoc.path);
         outcome = moved ? { ok: true } : { ok: false, error: "Unable to move chain" };
-        return copy;
+        return moved ? copy : f;
       });
       return { app: { ...state.app, [where.kind]: list } as AppState };
     });
@@ -822,8 +767,8 @@ export const useAppStore = create<AppStore>((set, get) => ({
 
         // find array meta containing the target
         const arrMeta = walk.arrays.find((a) => a.stepPaths.includes(toPath));
-        if (arrMeta?.parentStepPath) {
-          // parameter flowSteps: detach entire array, clear param slot, push to disconnected
+        if (arrMeta?.parentStepPath === fromPath && arrMeta.stepPaths[0] === toPath) {
+          // Detach the child sequence when removing its connection to the parent.
           const parent = getStep(copy, arrMeta.parentStepPath);
           if (!parent) {
             outcome = { ok: false, error: "Parent not found" };
@@ -865,6 +810,12 @@ export const useAppStore = create<AppStore>((set, get) => ({
     return outcome;
   },
   deleteNode: (flowName, nodeId) => {
+    const inputs = get().app.inputs;
+    const trigger = findTriggerById(inputs, nodeId);
+    if (trigger && inputs[trigger.inputIdx].triggers[trigger.triggerIdx].flow === flowName) {
+      get().removeInputTrigger(nodeId);
+      return { ok: true };
+    }
     let outcome: OperationResult = { ok: false, error: "Node not found" };
     set((state) => {
       const where = findFlowOrClosure(state.app, flowName);
@@ -1012,20 +963,14 @@ export const useAppStore = create<AppStore>((set, get) => ({
       return { app: { ...state.app, [key]: list } as AppState };
   }),
   updateStepParam: (flowName, nodeId, key, value) =>
-    set((state) => {
-      const where = findFlowOrClosure(state.app, flowName);
-      if (!where) return state;
-      const list = state.app[where.kind].map((f: FlowWithMeta, i: number) => {
-        if (i !== where.idx) return f;
-        const copy: FlowWithMeta = JSON.parse(JSON.stringify(f));
-        const index = buildNodeIndex(copy);
-        const path = index.pathById[nodeId];
-        if (!path) return f;
-        setStepParam(copy, path, key, value);
-        return copy;
-      });
-      return { app: { ...state.app, [where.kind]: list } as AppState };
-    }),
+    set(({ app }) => ({ app: editIndexedStep(app, flowName, nodeId, (flow, path) => setStepParam(flow, path, key, value)) })),
+  updateStepAssign: (flowName, nodeId, target) =>
+    set(({ app }) => ({ app: editIndexedStep(app, flowName, nodeId, (flow, path) => {
+      const step = getStep(flow, path);
+      if (!step) return;
+      if (target) step.assign = target;
+      else delete step.assign;
+    }) })),
   updateTriggerField: (triggerId, key, value) =>
     set((state) => {
       const inputs = JSON.parse(JSON.stringify(state.app.inputs ?? []));
@@ -1051,6 +996,18 @@ export const useAppStore = create<AppStore>((set, get) => ({
       if (!inputs[inputIdx]) return state;
       inputs[inputIdx] = { ...inputs[inputIdx], id };
       return { app: { ...state.app, inputs } };
+    }),
+  removeInputTrigger: (triggerId) =>
+    set((state) => {
+      const inputs = state.app.inputs ?? [];
+      const loc = findTriggerById(inputs, triggerId);
+      if (!loc) return state;
+      const instance = inputs[loc.inputIdx];
+      const triggers = instance.triggers.filter((_: unknown, index: number) => index !== loc.triggerIdx);
+      const next = [...inputs];
+      if (triggers.length) next[loc.inputIdx] = { ...instance, triggers };
+      else next.splice(loc.inputIdx, 1);
+      return { app: { ...state.app, inputs: next } };
     }),
   removeInputInstance: (inputIdx) =>
     set((state) => {
@@ -1101,61 +1058,22 @@ function collectPositions(flow: FlowWithMeta): { x: number; y: number }[] {
   const positions: { x: number; y: number }[] = [];
   if (flow.$meta?.x != null && flow.$meta?.y != null) positions.push({ x: flow.$meta.x, y: flow.$meta.y });
 
-  const addFromSteps = (steps?: StepWithMeta[]) => {
-    (steps ?? []).forEach((s) => {
-      ensureStepMeta(s);
-      const meta = s.$meta;
-      if (meta?.x != null && meta?.y != null) positions.push({ x: meta.x, y: meta.y });
-      if (Array.isArray((s as any).cases)) (s as any).cases.forEach((c: any) => addFromSteps(c.steps));
-      if (Array.isArray((s as any).otherwise)) addFromSteps((s as any).otherwise as any);
-      Object.values(s.parameters ?? {}).forEach((p: any) => {
-        if (p?.steps) addFromSteps(p.steps);
-        if (p?.$call?.steps) addFromSteps(p.$call.steps);
-      });
-    });
-  };
-
-  addFromSteps(flow.steps);
-  (flow.$meta?.disconnected ?? []).forEach((d) => addFromSteps(d.steps));
+  for (const { step } of walkFlow(flow).steps) {
+    const { x, y } = step.$meta ?? {};
+    if (x != null && y != null) positions.push({ x, y });
+  }
   return positions;
 }
 
 function removeStepById(flow: FlowWithMeta, nodeId: string): boolean {
-  let removed = false;
+  const location = walkFlow(flow).steps.find(({ step }) => step.$meta?.id === nodeId);
+  if (!location) return false;
 
-  const removeFromArray = (arr: StepWithMeta[] | undefined): StepWithMeta[] | undefined => {
-    if (!Array.isArray(arr)) return arr;
-    const next = arr.filter((s) => {
-      ensureStepMeta(s);
-      return s.$meta?.id !== nodeId;
-    });
-    if (next.length !== arr.length) removed = true;
-
-    next.forEach((s) => {
-      if (Array.isArray((s as any).cases)) (s as any).cases.forEach((c: any) => c.steps = removeFromArray(c.steps) ?? []);
-      if (Array.isArray((s as any).otherwise)) (s as any).otherwise = removeFromArray((s as any).otherwise) ?? [];
-      Object.entries(s.parameters ?? {}).forEach(([key, val]: [string, any]) => {
-        if (val?.steps) val.steps = removeFromArray(val.steps) ?? [];
-        if (val?.$call?.steps) val.$call.steps = removeFromArray(val.$call.steps) ?? [];
-        if (Array.isArray(val)) {
-          val.forEach((item: any) => {
-            if (item?.steps) item.steps = removeFromArray(item.steps) ?? [];
-            if (item?.$call?.steps) item.$call.steps = removeFromArray(item.$call.steps) ?? [];
-          });
-        }
-      });
-    });
-
-    return next;
-  };
-
-  flow.steps = removeFromArray(flow.steps) ?? [];
-
-  const disc = (flow.$meta?.disconnected ?? []).map((frag) => ({ ...frag, steps: removeFromArray(frag.steps) ?? [] }))
-    .filter((frag) => frag.steps.length > 0);
-  if (flow.$meta) flow.$meta.disconnected = disc;
-
-  return removed;
+  location.arr.splice(location.idx, 1);
+  if (flow.$meta?.disconnected && location.discIdx !== undefined) {
+    flow.$meta.disconnected = flow.$meta.disconnected.filter(({ steps }) => steps.length > 0);
+  }
+  return true;
 }
 
 function upsertPlugin(list: any[], plugin: any): any[] {

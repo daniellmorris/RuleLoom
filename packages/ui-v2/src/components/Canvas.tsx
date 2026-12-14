@@ -23,7 +23,10 @@ const Canvas: React.FC<{ registry?: ComponentRegistry }> = ({ registry }) => {
   const activeFlowIdx = useFlowStore((s) => s.activeFlowId);
   const activeClosureIdx = useFlowStore((s) => s.activeClosureId);
   const flow = mode === "flow" ? app.flows[activeFlowIdx] ?? app.flows[0] : app.closures[activeClosureIdx] ?? app.closures[0];
-  const { nodes, edges } = flow ? buildGraph(flow as any, mode === "flow" ? app.inputs : []) : { nodes: [], edges: [] as Edge[] };
+  const { nodes, edges } = React.useMemo(
+    () => flow ? buildGraph(flow, mode === "flow" ? app.inputs : []) : { nodes: [], edges: [] as Edge[] },
+    [flow, mode, app.inputs],
+  );
   const selection = useFlowStore((s) => s.selection.nodeId);
   const selectNode = useFlowStore((s) => s.selectNode);
   const updateNodeUi = useAppStore((s) => s.updateNodeUi);
@@ -167,6 +170,23 @@ const Canvas: React.FC<{ registry?: ComponentRegistry }> = ({ registry }) => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [flowLayoutKey]);
 
+  const previousGraph = useRef<{ key: string; ids: Set<string> }>();
+  useEffect(() => {
+    const previous = previousGraph.current;
+    previousGraph.current = { key: flowLayoutKey, ids: new Set(nodes.map((node) => node.id)) };
+    const viewport = containerRef.current;
+    if (!viewport || previous?.key !== flowLayoutKey) return;
+    const addedOutsideViewport = nodes.some((node) => {
+      if (previous.ids.has(node.id)) return false;
+      const left = (node.x + offsetX) * scale + pan.x;
+      const top = (node.y + offsetY) * scale + pan.y;
+      const right = left + (widthByNode[node.id] ?? NODE_WIDTH) * scale;
+      const bottom = top + Math.max(NODE_MIN_HEIGHT, 60 + (connectorsByNode[node.id]?.length ?? 0) * 28) * scale;
+      return left < 16 || top < 40 || right > viewport.clientWidth - 16 || bottom > viewport.clientHeight - 16;
+    });
+    if (addedOutsideViewport) fitGraph();
+  }, [flowLayoutKey, nodes, pan, scale, offsetX, offsetY, widthByNode, connectorsByNode, fitGraph]);
+
   const addNoteAtViewportCenter = () => {
     if (!flow) return;
     const rect = containerRef.current?.getBoundingClientRect();
@@ -210,19 +230,24 @@ const Canvas: React.FC<{ registry?: ComponentRegistry }> = ({ registry }) => {
 
   useEffect(() => {
     const handler = (e: KeyboardEvent) => {
-      if (e.key !== "Delete" && e.key !== "Backspace") return;
+      if (e.defaultPrevented || e.isComposing || (e.key !== "Delete" && e.key !== "Backspace")) return;
+      if (e.target instanceof Element && e.target.closest(
+        'input, textarea, select, button, [contenteditable], [role="textbox"], [role="combobox"]',
+      )) return;
       const currentSelection = useFlowStore.getState().selection.nodeId;
       const flowName =
         mode === "flow"
           ? app.flows[useFlowStore.getState().activeFlowId]?.name ?? app.flows[0]?.name
           : app.closures[useFlowStore.getState().activeClosureId]?.name ?? app.closures[0]?.name;
       if (!currentSelection || !flowName) return;
+      e.preventDefault();
       const res = deleteNode(flowName, currentSelection);
       if (!res.ok) showError(res.error);
+      else selectNode(null);
     };
     window.addEventListener("keydown", handler);
     return () => window.removeEventListener("keydown", handler);
-  }, [app.flows, app.closures, mode, deleteNode, showError]);
+  }, [app.flows, app.closures, mode, deleteNode, selectNode, showError]);
 
   return (
     <div
@@ -364,7 +389,7 @@ const Canvas: React.FC<{ registry?: ComponentRegistry }> = ({ registry }) => {
                 <button
                   className="button tertiary"
                   style={{ padding: "2px 6px", justifySelf: "end", marginRight: -6, marginTop: -4 }}
-                  title="Delete node"
+                  title={node.kind === "input" ? "Delete trigger" : "Delete node"}
                   onClick={(e) => {
                     e.stopPropagation();
                     const res = deleteNode(flow.name, node.id);
@@ -376,12 +401,12 @@ const Canvas: React.FC<{ registry?: ComponentRegistry }> = ({ registry }) => {
                 </button>
               </div>
               {/* connector dots along right edge */}
-              <div style={{ position: "absolute", right: -8, top: 40, display: "flex", flexDirection: "column", gap: 14, alignItems: "flex-start" }}>
+              <div style={{ position: "absolute", right: -15, top: 40, display: "flex", flexDirection: "column", gap: 14, alignItems: "flex-end" }}>
                 {connectors.map((c, idx) => {
                   const color = CONNECTOR_COLORS[idx % CONNECTOR_COLORS.length];
                   const dotY = node.y + offsetY + 40 + idx * 28 + 7;
                   return (
-                    <div key={`${c.id}-${idx}`} style={{ display: "flex", alignItems: "center", gap: 6 }}>
+                    <div key={`${c.id}-${idx}`} style={{ display: "flex", alignItems: "center", gap: 6, height: 14 }}>
                       <span style={{ color, fontSize: 12, fontWeight: 600, minWidth: 48, textAlign: "right" }}>{c.label}</span>
                       <div
                         title={`${c.label} (${c.direction})`}
@@ -511,6 +536,9 @@ const EdgeLine: React.FC<{
   const midX = (startX + endX) / 2;
   return (
     <g
+      data-edge-from={edge.from}
+      data-edge-to={edge.to}
+      data-edge-label={edge.label}
       style={{ pointerEvents: "stroke", cursor: "pointer" }}
       onClick={(e) => {
         e.stopPropagation();
@@ -556,7 +584,7 @@ const Overview: React.FC<{
   const miniH = height * miniScale;
 
   return (
-    <div style={{ position: "absolute", right: 12, bottom: 12, zIndex: 15 }}>
+    <div className="canvas-overview" style={{ position: "absolute", right: 12, bottom: 12, zIndex: 15 }}>
       <div style={{ fontSize: 11, color: "var(--muted)", marginBottom: 6 }}>Overview</div>
       <div
         style={{

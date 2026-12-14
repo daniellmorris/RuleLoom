@@ -70,10 +70,13 @@ const Palette: React.FC<{ registry?: ComponentRegistry }> = ({ registry }) => {
       name,
       closureShortName(name),
       closureNamespace(name),
+      meta.signature?.description ?? "",
       ...(Array.isArray(meta.aliases) ? meta.aliases : []),
     ].map((value) => String(value).toLowerCase());
     return values.some((value) => value.includes(query));
   };
+
+  const sourceFor = (name: string) => userClosures.some((closure) => closure.name === name) ? "YAML" : closureSources[name];
 
   const groupedClosures = closureNames.filter(matchesClosureSearch).reduce((acc, name) => {
     const label = closureNamespace(name);
@@ -114,8 +117,8 @@ const Palette: React.FC<{ registry?: ComponentRegistry }> = ({ registry }) => {
           <div key={label} className="stack" style={{ gap: 6 }}>
             <div style={{ fontSize: 12, color: "var(--muted)" }}>{label}</div>
             {(groupedClosures[label] ?? []).sort().map((c) => (
-              <button key={c} className="button secondary" onClick={() => addClosure(c)} title={`Source: ${closureSources[c] ?? "unknown"}`}>
-                Add {c} <span className="badge">{pluginLabel(closureSources[c])}</span>
+              <button key={c} className="button secondary" onClick={() => addClosure(c)} title={closuresMeta[c]?.signature?.description ?? `Source: ${sourceFor(c) ?? "unknown"}`}>
+                Add {c} <span className="badge">{pluginLabel(sourceFor(c))}</span>
               </button>
             ))}
           </div>

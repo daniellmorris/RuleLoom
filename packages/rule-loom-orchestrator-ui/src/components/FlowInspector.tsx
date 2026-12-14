@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Box, Group, NavLink, Paper, ScrollArea, Stack, Text } from '@mantine/core';
+import { Box, NavLink, Paper, ScrollArea, Stack, Text } from '@mantine/core';
 import RunnerVisualizer, { type RunnerVisualizerProps } from './RunnerVisualizer';
 
 interface FlowInspectorProps {
@@ -35,8 +35,8 @@ export default function FlowInspector({ data }: FlowInspectorProps) {
   }, [selectedFlow]);
 
   return (
-    <Group align="flex-start" gap="md" wrap="nowrap">
-      <Paper withBorder radius="md" p="md" style={{ width: 360, flexShrink: 0 }}>
+    <div className="visualizer-layout">
+      <Paper withBorder radius="md" p="md">
         <Stack gap="sm">
           <Box>
             <Text fw={500} size="sm" mb={4}>Flows</Text>
@@ -75,7 +75,7 @@ export default function FlowInspector({ data }: FlowInspectorProps) {
           </Stack>
         </Stack>
       </Paper>
-      <Paper withBorder radius="md" p="md" style={{ flex: 1 }}>
+      <Paper withBorder radius="md" p="md">
         {selectedFlow ? (
           <RunnerVisualizer data={singleFlowData} showClosures={false} />
         ) : (
@@ -84,6 +84,6 @@ export default function FlowInspector({ data }: FlowInspectorProps) {
           </Stack>
         )}
       </Paper>
-    </Group>
+    </div>
   );
 }

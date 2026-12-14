@@ -1,5 +1,7 @@
 version: 1
 secrets:
+  inline:
+    RUNNER_TOKEN: local-development-token
   env:
     RUNNER_TOKEN: RULE_LOOM_RUNNER_TOKEN
 plugins:

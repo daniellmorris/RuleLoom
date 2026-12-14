@@ -10,6 +10,34 @@ const HORIZONTAL_GAP = 100;
 const VERTICAL_GAP = 240;
 
 type Point = { x: number; y: number };
+type Bounds = { x: number; y: number; width: number; height: number };
+
+function createOccupiedSpace() {
+  const bands = new Map<number, Bounds[]>();
+  const indexes = ({ y, height }: Bounds): [number, number] =>
+    [Math.floor(y / VERTICAL_GAP), Math.floor((y + height) / VERTICAL_GAP)];
+  return {
+    reserve(bounds: Bounds) {
+      const [first, last] = indexes(bounds);
+      for (let band = first; band <= last; band++) {
+        const list = bands.get(band) ?? [];
+        list.push(bounds);
+        bands.set(band, list);
+      }
+    },
+    hasOverlap(bounds: Bounds) {
+      const [first, last] = indexes(bounds);
+      for (let band = first; band <= last; band++) {
+        if (bands.get(band)?.some((other) =>
+          bounds.x < other.x + other.width && other.x < bounds.x + bounds.width
+            && bounds.y < other.y + other.height && other.y < bounds.y + bounds.height
+        )) return true;
+      }
+      return false;
+    },
+  };
+}
+
 
 /**
  * Adds coordinates only where YAML omitted them. Existing x/y values remain
@@ -33,7 +61,16 @@ export function applyMissingAutoLayout(flow: FlowWithMeta): void {
 
   const walk = walkFlow(flow);
   const positionByPath = new Map<string, Point>();
+  const stepByPath = new Map(walk.steps.map(({ path, step }) => [path, step]));
   const childCountByParent = new Map<string, number>();
+  const occupied = createOccupiedSpace();
+  const boundsFor = (step: StepWithMeta, x: number, y: number): Bounds => ({
+    x, y, width: estimatedNodeWidth(step), height: estimatedNodeHeight(step) + 16,
+  });
+  for (const { step } of walk.steps) {
+    const { x, y } = step.$meta ?? {};
+    if (hasNumber(x) && hasNumber(y)) occupied.reserve(boundsFor(step, x, y));
+  }
   let disconnectedLane = 0;
 
   for (const array of walk.arrays) {
@@ -41,6 +78,7 @@ export function applyMissingAutoLayout(flow: FlowWithMeta): void {
       array,
       flow,
       positionByPath,
+      stepByPath,
       childCountByParent,
       () => disconnectedLane += 1,
     );
@@ -54,9 +92,19 @@ export function applyMissingAutoLayout(flow: FlowWithMeta): void {
         ? previous.point.x + estimatedNodeWidth(previous.step) + HORIZONTAL_GAP
         : origin.x;
       const expectedY = previous?.point.y ?? origin.y;
-      if (!hasNumber(step.$meta.x)) step.$meta.x = expectedX;
-      if (!hasNumber(step.$meta.y)) step.$meta.y = expectedY;
-      const point = { x: step.$meta.x as number, y: step.$meta.y as number };
+      const hasX = hasNumber(step.$meta.x);
+      const hasY = hasNumber(step.$meta.y);
+      const x = hasX ? step.$meta.x as number : expectedX;
+      let y = hasY ? step.$meta.y as number : expectedY;
+      if (!hasY) {
+        while (occupied.hasOverlap(boundsFor(step, x, y))) y += VERTICAL_GAP;
+      }
+      const point = { x, y };
+      if (!hasX || !hasY) {
+        step.$meta.x = x;
+        step.$meta.y = y;
+        occupied.reserve(boundsFor(step, x, y));
+      }
       positionByPath.set(path, point);
       previous = { step, point };
     });
@@ -86,6 +134,7 @@ function arrayOrigin(
   array: StepsArrayMeta,
   flow: FlowWithMeta,
   positionByPath: Map<string, Point>,
+  stepByPath: Map<string, StepWithMeta>,
   childCountByParent: Map<string, number>,
   nextDisconnectedLane: () => number,
 ): Point {
@@ -108,7 +157,7 @@ function arrayOrigin(
       y: start.y + nextDisconnectedLane() * VERTICAL_GAP,
     };
   }
-  const parentStep = walkFlow(flow).steps.find((visit) => visit.path === parentPath)?.step;
+  const parentStep = stepByPath.get(parentPath);
   const childIndex = childCountByParent.get(parentPath) ?? 0;
   childCountByParent.set(parentPath, childIndex + 1);
   return {
@@ -131,6 +180,15 @@ function triggerOffset(index: number): number {
 function estimatedNodeWidth(step?: StepWithMeta): number {
   const label = String(step?.closure ?? step?.type ?? "step");
   return Math.min(NODE_MAX_WIDTH, Math.max(NODE_MIN_WIDTH, 32 + label.length * NODE_CHARACTER_WIDTH));
+}
+
+function estimatedNodeHeight(step: StepWithMeta): number {
+  const cases = step.cases ?? (step.closure === "core.branch" ? step.parameters?.cases : undefined);
+  if (Array.isArray(cases)) return 60 + (2 + cases.length * 2) * 28;
+  if (step.closure === "core.for-each") return 116;
+  const calls = Object.values(step.parameters ?? {}).filter((value) =>
+    value && typeof value === "object" && "$call" in value).length;
+  return Math.max(88, 60 + (1 + calls) * 28);
 }
 
 function hasNumber(value: unknown): value is number {

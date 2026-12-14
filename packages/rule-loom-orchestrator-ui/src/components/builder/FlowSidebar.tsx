@@ -1,4 +1,4 @@
-import { Badge, Box, Button, Divider, Group, ScrollArea, Stack, Text, Title } from '@mantine/core';
+import { Badge, Box, Button, Divider, Group, ScrollArea, Stack, Text, Title, UnstyledButton } from '@mantine/core';
 import { IconPlus, IconPlayerPlay, IconGitBranch } from '@tabler/icons-react';
 import type { DragEvent } from 'react';
 import type { ClosureDefinition } from '../../types/flow';
@@ -27,7 +27,7 @@ export default function FlowSidebar({
   };
 
   return (
-    <Box w={320} p="md" style={{ border: '1px solid var(--mantine-color-dark-5)', borderRadius: 12 }}>
+    <Box p="md" style={{ border: '1px solid var(--mantine-color-dark-5)', borderRadius: 12 }}>
       <Stack gap="sm">
         <Group justify="space-between" align="center">
           <Title order={6} size="sm">
@@ -40,13 +40,14 @@ export default function FlowSidebar({
         <ScrollArea h={160} type="auto">
           <Stack gap={4} pr="xs">
             {flows.map((flow) => (
-              <Box
+              <UnstyledButton
                 key={flow.id}
+                aria-pressed={activeFlowId === flow.id}
                 p="sm"
                 style={{
                   border: `1px solid ${activeFlowId === flow.id ? 'var(--mantine-color-blue-5)' : 'var(--mantine-color-dark-4)'}`,
                   borderRadius: 8,
-                  background: activeFlowId === flow.id ? 'var(--mantine-color-blue-1)' : 'transparent',
+                  background: activeFlowId === flow.id ? 'var(--mantine-color-blue-light)' : 'transparent',
                   cursor: 'pointer',
                 }}
                 onClick={() => onSelectFlow(flow.id)}
@@ -66,7 +67,7 @@ export default function FlowSidebar({
                     {flow.nodes.length} node{flow.nodes.length === 1 ? '' : 's'}
                   </Badge>
                 </Group>
-              </Box>
+              </UnstyledButton>
             ))}
             {flows.length === 0 && (
               <Text size="sm" c="dimmed" ta="center">

@@ -40,51 +40,48 @@ const DashboardsPage: React.FC<DashboardsPageProps> = ({ registry, onReloadPlugi
   const resetDraft = () => setDraft(normalizeDataIds(currentDashboard?.layout ?? { content: [] }));
 
   return (
-    <div style={{ display: 'grid', gridTemplateColumns: '320px 1fr', gridTemplateRows: '60px 1fr', gap: 12, height: '100vh', padding: 12 }}>
-      <div style={{ gridColumn: '1 / span 2' }} className="row">
-        <div className="panel row" style={{ flex: 1, alignItems: 'center', justifyContent: 'space-between' }}>
-          <div className="row" style={{ gap: 8, alignItems: 'center' }}>
-            <button className="button secondary" onClick={() => setView('builder')}>
-              ← Back to builder
-            </button>
-            <div>
-              <div style={{ fontWeight: 700, fontSize: 15 }}>Dashboards</div>
-              <div style={{ color: 'var(--muted)', fontSize: 12 }}>{currentDashboard?.name ?? 'None selected'}</div>
-            </div>
-          </div>
-          <div className="row" style={{ gap: 8 }}>
-            <input
-              className="input"
-              type="password"
-              value={runnerToken}
-              placeholder="Dashboard runner token"
-              aria-label="Dashboard runner token"
-              autoComplete="off"
-              onChange={(event) => setRunnerToken(event.target.value)}
-              style={{ width: 220 }}
-            />
-            {onReloadPlugins && import.meta.env.DEV && (
-              <button className="button secondary" onClick={onReloadPlugins} disabled={reloadingPlugins}>
-                {reloadingPlugins ? 'Reloading…' : 'Reload plugins'}
-              </button>
-            )}
-            {pluginErrors && pluginErrors.length > 0 && (
-              <span className="badge" style={{ background: '#f3b0a8', color: '#4d0b00' }}>
-                Plugin errors: {pluginErrors.length}
-              </span>
-            )}
+    <div className="dashboard-page">
+      <header className="panel row dashboard-header">
+        <div className="row dashboard-header-actions">
+          <button className="button secondary" onClick={() => setView('builder')}>
+            ← Back to builder
+          </button>
+          <div>
+            <div style={{ fontWeight: 700, fontSize: 15 }}>Dashboards</div>
+            <div style={{ color: 'var(--muted)', fontSize: 12 }}>{currentDashboard?.name ?? 'None selected'}</div>
           </div>
         </div>
-      </div>
+        <div className="row dashboard-header-actions">
+          <input
+            className="input dashboard-token"
+            type="password"
+            value={runnerToken}
+            placeholder="Dashboard runner token"
+            aria-label="Dashboard runner token"
+            autoComplete="off"
+            onChange={(event) => setRunnerToken(event.target.value)}
+          />
+          {onReloadPlugins && import.meta.env.DEV && (
+            <button className="button secondary" onClick={onReloadPlugins} disabled={reloadingPlugins}>
+              {reloadingPlugins ? 'Reloading…' : 'Reload plugins'}
+            </button>
+          )}
+          {pluginErrors && pluginErrors.length > 0 && (
+            <span className="badge" style={{ background: '#f3b0a8', color: '#4d0b00' }}>
+              Plugin errors: {pluginErrors.length}
+            </span>
+          )}
+        </div>
+      </header>
 
-      <aside className="panel" style={{ overflow: 'hidden' }}>
+      <aside className="panel dashboard-sidebar">
         <div className="scroll-column">
           <DashboardList />
         </div>
       </aside>
 
-      <main className="panel stack" style={{ gap: 12, overflow: 'hidden' }}>
-        <div className="row" style={{ justifyContent: 'space-between', alignItems: 'center' }}>
+      <main className="panel stack dashboard-content">
+        <div className="row dashboard-content-toolbar">
           <h3 style={{ margin: 0 }}>{currentDashboard?.name ?? 'Select a dashboard'}</h3>
           <div className="row" style={{ gap: 8 }}>
             <button
@@ -120,7 +117,7 @@ const DashboardsPage: React.FC<DashboardsPageProps> = ({ registry, onReloadPlugi
               overflow: 'auto'
             }}
           >
-            <div className="row" style={{ justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
+            <div className="row dashboard-content-toolbar" style={{ marginBottom: 10 }}>
               <h3 style={{ margin: 0 }}>Edit dashboard layout</h3>
               <div className="row" style={{ gap: 8 }}>
                 <button className="button secondary" onClick={resetDraft}>

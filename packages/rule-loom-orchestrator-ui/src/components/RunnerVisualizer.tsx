@@ -507,7 +507,7 @@ export default function RunnerVisualizer({ data, showClosures = true, showRunner
   }, [data, showClosures, showRunnerContext]);
 
   return (
-    <div style={{ height: 520 }}>
+    <div className="visualizer-graph">
       <ReactFlow
         nodeTypes={nodeTypes}
         nodes={nodes}

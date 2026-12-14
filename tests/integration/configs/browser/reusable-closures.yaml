@@ -1,0 +1,35 @@
+version: 1
+plugins:
+  - { source: file, path: ./plugins/rule-loom-core }
+  - { source: file, path: ./plugins/rule-loom-plugin-http }
+secrets:
+  env: { UPSTREAM: RULELOOM_TEST_UPSTREAM }
+inputs:
+  - type: http
+    id: demo
+    triggers:
+      - { method: get, path: /hello, flow: reusable-closures }
+      - { method: get, path: /plugin, flow: native-request }
+closures:
+  - type: flow
+    name: greet
+    steps:
+      - closure: core.respond
+        parameters:
+          body: { message: 'Hello ${parameters.name}' }
+  - type: template
+    name: plugin-result
+    template: respond
+    body:
+      value: ${state.result.body.value}
+flows:
+  - name: reusable-closures
+    steps:
+      - closure: greet
+        parameters: { name: '${state.request.query.name}' }
+  - name: native-request
+    steps:
+      - closure: http.request
+        assign: result
+        parameters: { url: '${secrets.UPSTREAM}' }
+      - closure: plugin-result

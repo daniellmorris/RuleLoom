@@ -1,6 +1,6 @@
 # rule-loom-orchestrator-ui (legacy administration surface)
 
-Legacy React/Vite management UI served under `/admin` by `rule-loom-orchestrator`. It lists and inspects runner instances through `/api` and provides the original flow visualizer/builder.
+Legacy React/Vite management UI served under `/admin` by the Rust orchestrator. It lists and inspects runner instances through `/api` and provides the original flow visualizer/builder.
 
 ```bash
 npm run dev --workspace rule-loom-orchestrator-ui

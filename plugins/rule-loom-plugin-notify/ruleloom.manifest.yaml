@@ -1,0 +1,23 @@
+version: 1
+name: rule-loom-plugin-notify
+pluginVersion: 0.1.0
+entry: dist/index.js
+closures:
+  - name: notify.send
+    capabilities:
+      - network
+    description: Send a notification to Apprise-style destination URLs
+    signature:
+      parameters:
+        - name: urls
+          type: array
+          required: true
+        - name: body
+          type: string
+          required: true
+        - name: title
+          type: string
+          required: false
+        - name: type
+          type: string
+          required: false

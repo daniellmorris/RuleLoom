@@ -1,4 +1,4 @@
-export type LayoutRegionId = 'header' | 'sidebar' | 'canvas' | 'inspector';
+export type LayoutRegionId = 'header' | 'sidebar' | 'canvas' | 'inspector' | 'simulator';
 
 export interface PuckBlockDescriptor {
   name: string;

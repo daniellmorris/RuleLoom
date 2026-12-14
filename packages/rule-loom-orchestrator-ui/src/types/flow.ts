@@ -18,6 +18,7 @@ export interface FlowInvokeStep {
 export interface FlowBranchCase {
   when: FlowStep[];
   then: FlowStep[];
+  steps?: FlowStep[];
 }
 
 export interface FlowBranchStep {

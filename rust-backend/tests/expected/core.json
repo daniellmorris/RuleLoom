@@ -1,0 +1,87 @@
+{
+  "aliases": [
+    "parity.probe",
+    "parity.probe",
+    "parity.probe"
+  ],
+  "conflict": "Closure alias \"check\" is already registered for \"parity.probe\".",
+  "live": "live",
+  "simulated": "simulated",
+  "blocked": "Simulation blocked closure \"legacy\" because it requires process and has no simulator.",
+  "core": [
+    false,
+    false,
+    false,
+    false,
+    true,
+    true,
+    true,
+    false,
+    false,
+    4,
+    5,
+    1,
+    4.5,
+    -1,
+    [
+      "a",
+      null,
+      null
+    ],
+    [
+      {},
+      {
+        "x": 0
+      }
+    ],
+    13,
+    "2024-02-29T00:00:00.000Z",
+    {
+      "valid": false
+    },
+    "12/31/2023",
+    "two one one",
+    "1a 2b",
+    [
+      "a",
+      "b"
+    ],
+    "cafe-rules"
+  ],
+  "yaml": {
+    "state": {
+      "output": {
+        "items": {
+          "seed": [
+            9,
+            2
+          ],
+          "fixture": "demo:from-file-fixture",
+          "count": 2,
+          "inline": true
+        }
+      },
+      "parts": [
+        "hello",
+        "world"
+      ],
+      "response": {
+        "status": 201,
+        "body": {
+          "data": {
+            "seed": [
+              9,
+              2
+            ],
+            "fixture": "demo:from-file-fixture",
+            "count": 2,
+            "inline": true
+          }
+        }
+      },
+      "copy": "demo:from-file-fixture",
+      "result": 2
+    },
+    "lastResult": 2
+  }
+}

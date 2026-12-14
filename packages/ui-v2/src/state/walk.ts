@@ -1,4 +1,5 @@
 import type { FlowWithMeta, StepWithMeta } from "./appStore";
+import { useCatalogStore } from "./catalogStore";
 
 export type StepVisit = {
   step: StepWithMeta;
@@ -22,33 +23,20 @@ export type StepsArrayMeta = {
 
 export type WalkResult = { steps: StepVisit[]; arrays: StepsArrayMeta[] };
 
-const isStepLike = (val: any) => val && typeof val === "object" && (val.$meta || val.closure || val.type);
+type ChildParameter = { name: string; type?: string; children?: ChildParameter[] };
 
 export function walkFlow(flow: FlowWithMeta): WalkResult {
   const steps: StepVisit[] = [];
   const arrays: StepsArrayMeta[] = [];
-
-  const ensureArrayMeta = (meta: Omit<StepsArrayMeta, "stepPaths" | "steps">, stepsArr: StepWithMeta[]): StepsArrayMeta => {
-    const existing = arrays.find(
-      (a) =>
-        a.pathPrefix === meta.pathPrefix &&
-        a.inline === meta.inline &&
-        a.discIdx === meta.discIdx &&
-        a.parentStepPath === meta.parentStepPath &&
-        a.parentEdgeLabel === meta.parentEdgeLabel
-    );
-    if (existing) return existing;
-    const created: StepsArrayMeta = { ...meta, stepPaths: [], steps: stepsArr };
-    arrays.push(created);
-    return created;
-  };
+  const { closuresMeta } = useCatalogStore.getState();
 
   const visitSteps = (
     stepsArr: StepWithMeta[] | undefined,
     opts: { pathPrefix: string; inline: boolean; discIdx?: number; parentStepPath?: string; parentEdgeLabel?: string }
   ) => {
     if (!Array.isArray(stepsArr)) return;
-    const meta = ensureArrayMeta(opts, stepsArr);
+    const meta: StepsArrayMeta = { ...opts, stepPaths: [], steps: stepsArr };
+    arrays.push(meta);
     stepsArr.forEach((step, idx) => {
       const path = opts.inline ? `${opts.pathPrefix}[${idx}]` : `${opts.pathPrefix}steps[${idx}]`;
       meta.stepPaths.push(path);
@@ -62,69 +50,74 @@ export function walkFlow(flow: FlowWithMeta): WalkResult {
         parentEdgeLabel: opts.parentEdgeLabel
       });
 
-      const traverseValue = (val: any, basePath: string, label: string) => {
-        if (Array.isArray(val)) {
-          if (val.some(isStepLike)) {
-            visitSteps(val as any, { pathPrefix: basePath, inline: true, discIdx: opts.discIdx, parentStepPath: path, parentEdgeLabel: label });
-            return;
-          }
-          val.forEach((item, i) => traverseValue(item, `${basePath}[${i}]`, `${label}[${i}]`));
+      const visitChild = (value: unknown, relativePath: string, label: string, inline = true) => {
+        if (!Array.isArray(value)) return;
+        visitSteps(value, {
+          pathPrefix: `${path}.${relativePath}`,
+          inline,
+          discIdx: opts.discIdx,
+          parentStepPath: path,
+          parentEdgeLabel: label,
+        });
+      };
+
+      const visitCall = (value: any, relativePath: string, label: string) => {
+        if (!value || typeof value !== "object") return;
+        if (Array.isArray(value)) {
+          value.forEach((item, index) => visitCall(item, `${relativePath}[${index}]`, `${label}[${index}]`));
+        } else if (Array.isArray(value.steps)) {
+          visitChild(value.steps, `${relativePath}.steps.`, label, false);
+        }
+      };
+
+      const visitParameter = (value: any, relativePath: string, label: string, parameter?: ChildParameter) => {
+        if (!value || typeof value !== "object") return;
+        if (parameter?.type === "flowSteps") {
+          if (Array.isArray(value)) visitChild(value, relativePath, label);
+          else if (Array.isArray(value.steps)) visitChild(value.steps, `${relativePath}.steps.`, label, false);
+          else if ("$call" in value) visitCall(value.$call, `${relativePath}.$call`, label);
           return;
         }
-          if (val && typeof val === "object") {
-            if (Array.isArray((val as any).steps)) {
-              visitSteps((val as any).steps as any, { pathPrefix: `${basePath}.steps.`, inline: false, discIdx: opts.discIdx, parentStepPath: path, parentEdgeLabel: label });
-              return;
-            }
-            if (Array.isArray((val as any).$call?.steps)) {
-              visitSteps((val as any).$call.steps as any, { pathPrefix: `${basePath}.$call.steps.`, inline: false, discIdx: opts.discIdx, parentStepPath: path, parentEdgeLabel: label });
-              return;
-            }
-            Object.entries(val).forEach(([k, v]) => traverseValue(v, `${basePath}.${k}`, `${label}.${k}`));
-          }
-        };
+        if (Array.isArray(value)) {
+          value.forEach((item, index) => visitParameter(item, `${relativePath}[${index}]`, `${label}[${index}]`, parameter));
+        } else if (Object.keys(value).length === 1 && "$call" in value) {
+          visitCall(value.$call, `${relativePath}.$call`, label);
+        } else {
+          Object.entries(value).forEach(([key, entry]) =>
+            visitParameter(entry, `${relativePath}.${key}`, `${label}.${key}`, parameter?.children?.find((child) => child.name === key)));
+        }
+      };
 
-        Object.entries(step.parameters ?? {}).forEach(([pname, pval]) => traverseValue(pval, `${path}.parameters.${pname}`, pname));
-
-        if (Array.isArray(step.cases)) {
-          step.cases.forEach((branchCase: any, caseIndex: number) => {
-            if (Array.isArray(branchCase?.when)) {
-              visitSteps(branchCase.when, {
-                pathPrefix: `${path}.cases[${caseIndex}].when`,
-                inline: true,
-                discIdx: opts.discIdx,
-                parentStepPath: path,
-                parentEdgeLabel: `case ${caseIndex + 1} when`,
-              });
-            }
+      const inlineBranch = Array.isArray(step.cases);
+      if (inlineBranch || step.closure === "core.branch") {
+        const branch = inlineBranch ? step : step.parameters;
+        const prefix = inlineBranch ? "" : "parameters.";
+        if (Array.isArray(branch?.cases)) {
+          branch.cases.forEach((branchCase: any, index: number) => {
+            const label = `cases[${index}]`;
+            visitChild(branchCase?.when, `${prefix}${label}.when`, `${label}.when`);
             if (Array.isArray(branchCase?.then)) {
-              visitSteps(branchCase.then, {
-                pathPrefix: `${path}.cases[${caseIndex}].then`,
-                inline: true,
-                discIdx: opts.discIdx,
-                parentStepPath: path,
-                parentEdgeLabel: `case ${caseIndex + 1}`,
-              });
-            } else if (Array.isArray(branchCase?.steps)) {
-              visitSteps(branchCase.steps, {
-                pathPrefix: `${path}.cases[${caseIndex}].`,
-                inline: false,
-                discIdx: opts.discIdx,
-                parentStepPath: path,
-                parentEdgeLabel: `case ${caseIndex + 1}`,
-              });
+              visitChild(branchCase.then, `${prefix}${label}.then`, `${label}.then`);
+            } else {
+              visitChild(branchCase?.steps, `${prefix}${label}.`, `${label}.steps`, false);
             }
           });
         }
-        if (Array.isArray(step.otherwise)) {
-          visitSteps(step.otherwise, {
-            pathPrefix: `${path}.otherwise`,
-            inline: true,
-            discIdx: opts.discIdx,
-            parentStepPath: path,
-            parentEdgeLabel: "otherwise",
-          });
-        }
+        visitChild(branch?.otherwise, `${prefix}otherwise`, "otherwise");
+        return;
+      }
+
+      const parameters: ChildParameter[] = closuresMeta[step.closure]?.signature?.parameters ?? [];
+      for (const [key, value] of Object.entries(step.parameters ?? {})) {
+        if (step.closure === "core.for-each" && key === "steps" && Object.prototype.hasOwnProperty.call(step, "steps")) continue;
+        const parameter = step.closure === "core.for-each" && key === "steps"
+          ? { name: key, type: "flowSteps" }
+          : parameters.find(({ name }) => name === key);
+        visitParameter(value, `parameters.${key}`, key, parameter);
+      }
+      if (step.closure === "core.for-each" && Object.prototype.hasOwnProperty.call(step, "steps")) {
+        visitChild(step.steps, "steps", "steps");
+      }
     });
   };
 

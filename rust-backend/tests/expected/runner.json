@@ -1,0 +1,313 @@
+{
+  "branching.yaml": [
+    {
+      "status": 200,
+      "body": {
+        "ok": true,
+        "itemCount": 2
+      }
+    },
+    {
+      "status": 204,
+      "body": null
+    },
+    {
+      "status": 404,
+      "body": {
+        "error": {
+          "message": "No route configured for POST /missing",
+          "status": 404
+        }
+      }
+    }
+  ],
+  "functional.yaml": [
+    {
+      "status": 200,
+      "body": {
+        "items": [
+          {
+            "index": 0,
+            "value": "x"
+          },
+          {
+            "index": 1,
+            "value": "y"
+          },
+          {
+            "index": 2,
+            "value": "z"
+          }
+        ]
+      }
+    }
+  ],
+  "flow-closure.yaml": [
+    {
+      "status": 200,
+      "body": {
+        "id": "USER-1",
+        "total": 123,
+        "status": "processed"
+      }
+    }
+  ],
+  "flow-closure-params.yaml": [
+    {
+      "status": 200,
+      "body": {
+        "echoed": "hi-from-test"
+      }
+    }
+  ],
+  "runner chaining": {
+    "response": {
+      "status": 200,
+      "body": {
+        "downstream": {
+          "ok": true,
+          "echoed": "hello-chain"
+        },
+        "merged": "hello-chain",
+        "traceCount": 4
+      }
+    },
+    "trace": [
+      {
+        "kind": "enter",
+        "flow": "downstream-flow",
+        "step": "downstream-assign",
+        "closure": "core.assign",
+        "params": {
+          "target": "downstream.message",
+          "value": "hello-chain"
+        },
+        "stateBefore": {
+          "payload": {
+            "message": "hello-chain"
+          }
+        }
+      },
+      {
+        "kind": "exit",
+        "flow": "downstream-flow",
+        "step": "downstream-assign",
+        "closure": "core.assign",
+        "output": "hello-chain",
+        "stateAfter": {
+          "payload": {
+            "message": "hello-chain"
+          },
+          "downstream": {
+            "message": "hello-chain"
+          }
+        }
+      },
+      {
+        "kind": "enter",
+        "flow": "downstream-flow",
+        "step": "downstream-respond",
+        "closure": "core.respond",
+        "params": {
+          "status": 200,
+          "body": {
+            "ok": true,
+            "echoed": "hello-chain"
+          }
+        },
+        "stateBefore": {
+          "payload": {
+            "message": "hello-chain"
+          },
+          "downstream": {
+            "message": "hello-chain"
+          }
+        }
+      },
+      {
+        "kind": "exit",
+        "flow": "downstream-flow",
+        "step": "downstream-respond",
+        "closure": "core.respond",
+        "output": {
+          "status": 200,
+          "body": {
+            "ok": true,
+            "echoed": "hello-chain"
+          }
+        },
+        "stateAfter": {
+          "payload": {
+            "message": "hello-chain"
+          },
+          "downstream": {
+            "message": "hello-chain"
+          },
+          "response": {
+            "status": 200,
+            "body": {
+              "ok": true,
+              "echoed": "hello-chain"
+            }
+          }
+        }
+      }
+    ],
+    "gates": [
+      [
+        401,
+        {
+          "error": {
+            "message": "Unauthorized.",
+            "status": 401
+          }
+        }
+      ],
+      [
+        403,
+        {
+          "error": {
+            "message": "Flow \"not-allowed\" is not allowed through the runner endpoint.",
+            "status": 403
+          }
+        }
+      ]
+    ]
+  },
+  "HTTP route, form, and CORS parsing": {
+    "preflight": [
+      204,
+      [
+        "https://fixture.example",
+        "POST,OPTIONS",
+        "content-type",
+        "Origin, Access-Control-Request-Headers"
+      ]
+    ],
+    "invalidFormStatuses": [
+      400,
+      413
+    ],
+    "blocked": [
+      204,
+      [
+        null,
+        "POST,OPTIONS",
+        null,
+        "Origin, Access-Control-Request-Headers"
+      ]
+    ],
+    "response": [
+      202,
+      [
+        "https://fixture.example",
+        null,
+        null,
+        "Origin"
+      ],
+      {
+        "query": {
+          "search": {
+            "term": "hello",
+            "tags": [
+              "a",
+              "b"
+            ]
+          },
+          "depth": {
+            "a": {
+              "b": {
+                "c": {
+                  "d": {
+                    "e": {
+                      "[f][g]": "query"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "indexed": [
+            "query"
+          ]
+        },
+        "form": {
+          "order": {
+            "details": {
+              "city": "London",
+              "codes": [
+                "one",
+                "two"
+              ]
+            }
+          },
+          "depth": {
+            "a": {
+              "b": {
+                "c": {
+                  "d": {
+                    "e": {
+                      "f": {
+                        "g": "form"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "indexed": [
+            "form"
+          ]
+        },
+        "params": {
+          "id": "order 1"
+        },
+        "path": "/orders/order%201",
+        "id": "primary",
+        "requestId": "fixture-request",
+        "metadata": {
+          "department": "test"
+        }
+      }
+    ],
+    "routes": {
+      "/reports/2026": [
+        202,
+        {
+          "year": "2026"
+        }
+      ],
+      "/REPORTS/2026/12/": [
+        202,
+        {
+          "year": "2026",
+          "month": "12"
+        }
+      ],
+      "/reports/abc": [
+        404,
+        null
+      ],
+      "/assets/folder/a%20b": [
+        202,
+        {
+          "0": "folder/a b"
+        }
+      ],
+      "/files/report.csv": [
+        202,
+        {
+          "name": "report",
+          "ext": "csv"
+        }
+      ],
+      "/files/report": [
+        202,
+        {
+          "name": "report"
+        }
+      ]
+    }
+  }
+}

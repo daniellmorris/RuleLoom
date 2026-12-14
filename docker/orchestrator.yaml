@@ -1,7 +1,7 @@
 version: 1
 storage:
   driver: file
-  directory: /app/workspace
+  directory: ../.ruleloom
 runners:
   - name: example
     config: ./runner.yaml

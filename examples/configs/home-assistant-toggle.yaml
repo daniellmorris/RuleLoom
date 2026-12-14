@@ -4,42 +4,14 @@ secrets:
     HA_TOKEN: HOME_ASSISTANT_TOKEN
     DASHBOARD_RUNNER_TOKEN: RULE_LOOM_RUNNER_TOKEN
 plugins:
-  - source: github
-    repo: daniellmorris/RuleLoom
-    ref: main
-    path: plugins/rule-loom-core
-    name: Core
-    build:
-      - npm install
-      - npm run build
-    trustBuild: true
-  - source: github
-    repo: daniellmorris/RuleLoom
-    ref: main
-    path: plugins/rule-loom-plugin-http
-    name: HTTP
-    build:
-      - npm install
-      - npm run build
-    trustBuild: true
-  - source: github
-    repo: daniellmorris/RuleLoom
-    ref: main
-    path: plugins/rule-loom-plugin-scheduler
-    name: Scheduler
-    build:
-      - npm install
-      - npm run build
-    trustBuild: true
-  - source: github
-    repo: daniellmorris/RuleLoom
-    ref: main
-    path: plugins/rule-loom-plugin-websocket
-    name: WebSocket
-    build:
-      - npm install
-      - npm run build
-    trustBuild: true
+  - source: file
+    path: ../../plugins/rule-loom-core
+  - source: file
+    path: ../../plugins/rule-loom-plugin-http
+  - source: file
+    path: ../../plugins/rule-loom-plugin-scheduler
+  - source: file
+    path: ../../plugins/rule-loom-plugin-websocket
 inputs:
   - type: scheduler
     triggers:

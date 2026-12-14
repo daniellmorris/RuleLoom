@@ -1,0 +1,22 @@
+version: 1
+closures:
+  - type: flow
+    name: append-price
+    steps:
+      - closure: core.assign
+        parameters:
+          target: prices.${state.currentIndex}
+          value: ${state.currentItem.price}
+flows:
+  - name: batch-prices
+    steps:
+      - closure: core.assign
+        parameters: { target: prices, value: [] }
+      - closure: core.for-each
+        parameters:
+          collection: ${state.input.items}
+          steps:
+            - closure: append-price
+      - closure: core.respond
+        parameters:
+          body: { prices: '${state.prices}' }

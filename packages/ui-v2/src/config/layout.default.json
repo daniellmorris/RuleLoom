@@ -45,10 +45,15 @@
         {
           "name": "Inspector",
           "order": 0
-        },
+        }
+      ]
+    },
+    {
+      "id": "simulator",
+      "blocks": [
         {
           "name": "SimulatorPanel",
-          "order": 1
+          "order": 0
         }
       ]
     }

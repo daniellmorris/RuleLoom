@@ -36,7 +36,7 @@ export interface ComponentRegistry {
   entries: () => RegisteredBlock[];
 }
 
-const layoutBlockTypes = new Set(['header', 'canvas', 'sidebar', 'inspector']);
+const layoutBlockTypes = new Set(['header', 'canvas', 'sidebar', 'inspector', 'simulator']);
 const extensionTypes = new Set(['panel', 'canvasOverlay', 'paletteProvider', 'validator', 'transformer']);
 
 const coreBlocks: RegisteredBlock[] = [
@@ -47,7 +47,7 @@ const coreBlocks: RegisteredBlock[] = [
   { name: 'ImportExport', type: 'sidebar', pluginId: 'core', component: ImportExport },
   { name: 'Canvas', type: 'canvas', pluginId: 'core', component: Canvas },
   { name: 'Inspector', type: 'inspector', pluginId: 'core', component: Inspector },
-  { name: 'SimulatorPanel', type: 'inspector', pluginId: 'core', component: SimulatorPanel },
+  { name: 'SimulatorPanel', type: 'simulator', pluginId: 'core', component: SimulatorPanel },
   { name: 'DashboardList', type: 'sidebar', pluginId: 'core', component: DashboardList },
 ];
 

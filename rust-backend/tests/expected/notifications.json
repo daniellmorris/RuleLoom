@@ -1,0 +1,488 @@
+{
+  "fanout": {
+    "requests": [
+      {
+        "method": "POST",
+        "path": "/first",
+        "body": {
+          "version": "1.0",
+          "title": "Build",
+          "message": "The build completed ✓",
+          "attachments": [],
+          "type": "warning"
+        },
+        "headers": {}
+      },
+      {
+        "method": "POST",
+        "path": "/second",
+        "body": {
+          "version": "1.0",
+          "title": "Build",
+          "message": "The build completed ✓",
+          "attachments": [],
+          "type": "warning"
+        },
+        "headers": {}
+      }
+    ],
+    "response": {
+      "result": {
+        "sent": true,
+        "destinations": 2
+      }
+    }
+  },
+  "defaults": {
+    "requests": [
+      {
+        "method": "POST",
+        "path": "/default",
+        "body": {
+          "version": "1.0",
+          "title": "",
+          "message": "The build completed ✓",
+          "attachments": [],
+          "type": "info"
+        },
+        "headers": {}
+      },
+      {
+        "method": "POST",
+        "path": "/form",
+        "body": "version=1.0&title=&message=The+build+completed+%E2%9C%93&type=info",
+        "headers": {}
+      }
+    ],
+    "response": {
+      "result": {
+        "sent": true,
+        "destinations": 2
+      }
+    }
+  },
+  "json-options": {
+    "requests": [
+      {
+        "method": "PUT",
+        "path": "/options?lang=en",
+        "body": {
+          "version": "1.0",
+          "title": "",
+          "message": "The build completed ✓",
+          "attachments": [],
+          "type": "info",
+          "id": "42"
+        },
+        "headers": {
+          "x-fixture": "hello world"
+        }
+      }
+    ],
+    "response": {
+      "result": {
+        "sent": true,
+        "destinations": 1
+      }
+    }
+  },
+  "xml-default": {
+    "requests": [
+      {
+        "method": "POST",
+        "path": "/xml-default",
+        "body": "<?xml version='1.0' encoding='utf-8'?>\n<soapenv:Envelope\n    xmlns:soapenv=\"http://schemas.xmlsoap.org/soap/envelope/\"\n    xmlns:xsd=\"http://www.w3.org/2001/XMLSchema\"\n    xmlns:xsi=\"http://www.w3.org/2001/XMLSchema-instance\">\n    <soapenv:Body>\n        <Notification xmlns:xsi=\"https://raw.githubusercontent.com/caronc/apprise/master/apprise/assets/NotifyXML-1.1.xsd\">\n            <Version>1.1</Version><Subject></Subject><Message>The build completed ✓</Message><MessageType>info</MessageType>\n            \n       </Notification>\n    </soapenv:Body>\n</soapenv:Envelope>",
+        "headers": {}
+      }
+    ],
+    "response": {
+      "result": {
+        "sent": true,
+        "destinations": 1
+      }
+    }
+  },
+  "xml-options": {
+    "requests": [
+      {
+        "method": "PATCH",
+        "path": "/xml?format=full",
+        "body": "<?xml version='1.0' encoding='utf-8'?>\n<soapenv:Envelope\n    xmlns:soapenv=\"http://schemas.xmlsoap.org/soap/envelope/\"\n    xmlns:xsd=\"http://www.w3.org/2001/XMLSchema\"\n    xmlns:xsi=\"http://www.w3.org/2001/XMLSchema-instance\">\n    <soapenv:Body>\n        <Notification>\n            <Version>1.1</Version><Heading>Build &lt;check&gt;</Heading><Message>The build completed ✓</Message><MessageType>info</MessageType><Job>nightly</Job>\n            \n       </Notification>\n    </soapenv:Body>\n</soapenv:Envelope>",
+        "headers": {
+          "x-fixture": "yes"
+        }
+      }
+    ],
+    "response": {
+      "result": {
+        "sent": true,
+        "destinations": 1
+      }
+    }
+  },
+  "gotify-priority": {
+    "requests": [
+      {
+        "method": "POST",
+        "path": "/nested/message",
+        "body": {
+          "priority": 3,
+          "title": "Gotify",
+          "message": "The build completed ✓"
+        },
+        "headers": {
+          "x-gotify-key": "fixture-token"
+        }
+      }
+    ],
+    "response": {
+      "result": {
+        "sent": true,
+        "destinations": 1
+      }
+    }
+  },
+  "ntfy-options": {
+    "requests": [
+      {
+        "method": "POST",
+        "path": "/",
+        "body": {
+          "topic": "builds",
+          "title": "ntfy",
+          "message": "The build completed ✓"
+        },
+        "headers": {
+          "x-icon": "https://github.com/caronc/apprise/raw/master/apprise/assets/themes/default/apprise-info-256x256.png",
+          "x-priority": "high",
+          "x-delay": "10m",
+          "x-click": "https://example.test/build",
+          "x-tags": "build,warning"
+        }
+      }
+    ],
+    "response": {
+      "result": {
+        "sent": true,
+        "destinations": 1
+      }
+    }
+  },
+  "bark-options": {
+    "requests": [
+      {
+        "method": "POST",
+        "path": "/push",
+        "body": {
+          "device_key": "fixture-device",
+          "title": "Bark",
+          "body": "The build completed ✓",
+          "sound": "bell.caf",
+          "badge": 3,
+          "level": "active",
+          "group": "builds",
+          "call": 1
+        },
+        "headers": {}
+      }
+    ],
+    "response": {
+      "result": {
+        "sent": true,
+        "destinations": 1
+      }
+    }
+  },
+  "mattermost-webhook": {
+    "requests": [
+      {
+        "method": "POST",
+        "path": "/hooks/fixture-token",
+        "body": {
+          "text": "Mattermost\r\nThe build completed ✓",
+          "username": "Apprise",
+          "channel": "builds"
+        },
+        "headers": {}
+      }
+    ],
+    "response": {
+      "result": {
+        "sent": true,
+        "destinations": 1
+      }
+    }
+  },
+  "signal-batch": {
+    "requests": [
+      {
+        "method": "POST",
+        "path": "/v2/send",
+        "body": {
+          "message": "Signal\r\nThe build completed ✓",
+          "number": "+12025550100",
+          "text_mode": "normal",
+          "recipients": [
+            "+12025550101",
+            "+12025550102"
+          ]
+        },
+        "headers": {}
+      }
+    ],
+    "response": {
+      "result": {
+        "sent": true,
+        "destinations": 1
+      }
+    }
+  },
+  "home-assistant": {
+    "requests": [
+      {
+        "method": "POST",
+        "path": "/api/services/persistent_notification/create",
+        "body": {
+          "title": "Home Assistant",
+          "message": "The build completed ✓",
+          "notification_id": "build-check"
+        },
+        "headers": {
+          "authorization": "Bearer fixture-token"
+        }
+      }
+    ],
+    "response": {
+      "result": {
+        "sent": true,
+        "destinations": 1
+      }
+    }
+  },
+  "kodi": {
+    "requests": [
+      {
+        "method": "POST",
+        "path": "/jsonrpc",
+        "body": {
+          "jsonrpc": "2.0",
+          "method": "GUI.ShowNotification",
+          "params": {
+            "title": "Kodi",
+            "message": "The build completed ✓",
+            "displaytime": 5000
+          },
+          "id": 1
+        },
+        "headers": {}
+      }
+    ],
+    "response": {
+      "result": {
+        "sent": true,
+        "destinations": 1
+      }
+    }
+  },
+  "apprise-api": {
+    "requests": [
+      {
+        "method": "POST",
+        "path": "/notify",
+        "body": "title=Apprise+API&body=The+build+completed+%E2%9C%93&type=success&tag=build",
+        "headers": {
+          "x-apprise-config-id": "fixture-token",
+          "x-apprise-recursion-count": "1"
+        }
+      }
+    ],
+    "response": {
+      "result": {
+        "sent": true,
+        "destinations": 1
+      }
+    }
+  },
+  "form-options": {
+    "requests": [
+      {
+        "method": "PUT",
+        "path": "/form-options?region=us",
+        "body": "version=1.0&title=&message=The+build+completed+%E2%9C%93&type=info&job=build",
+        "headers": {
+          "x-fixture": "yes"
+        }
+      }
+    ],
+    "response": {
+      "result": {
+        "sent": true,
+        "destinations": 1
+      }
+    }
+  },
+  "cloud-url-validation": {
+    "requests": [],
+    "response": {
+      "error": "Invalid notification URL at destination 6."
+    }
+  },
+  "ntfy-basic-auth": {
+    "requests": [
+      {
+        "method": "POST",
+        "path": "/",
+        "body": {
+          "topic": "first-topic",
+          "message": "The build completed ✓"
+        },
+        "headers": {
+          "authorization": "Basic Zml4dHVyZTpzYW1wbGU6cGFzcw=="
+        }
+      },
+      {
+        "method": "POST",
+        "path": "/",
+        "body": {
+          "topic": "second-topic",
+          "message": "The build completed ✓"
+        },
+        "headers": {
+          "authorization": "Basic Zml4dHVyZTpzYW1wbGU6cGFzcw=="
+        }
+      }
+    ],
+    "response": {
+      "result": {
+        "sent": true,
+        "destinations": 1
+      }
+    }
+  },
+  "json-basic-auth": {
+    "requests": [
+      {
+        "method": "POST",
+        "path": "/basic",
+        "body": {
+          "version": "1.0",
+          "title": "",
+          "message": "The build completed ✓",
+          "attachments": [],
+          "type": "info"
+        },
+        "headers": {
+          "authorization": "Basic Zml4dHVyZTpzYW1wbGU6cGFzcw=="
+        }
+      }
+    ],
+    "response": {
+      "result": {
+        "sent": true,
+        "destinations": 1
+      }
+    }
+  },
+  "goalert": {
+    "requests": [
+      {
+        "method": "POST",
+        "path": "/nested/api/v2/generic/incoming",
+        "body": {
+          "summary": "GoAlert",
+          "details": "The build completed ✓",
+          "dedup": "nightly",
+          "meta": {
+            "team": "ci"
+          }
+        },
+        "headers": {
+          "authorization": "Bearer 12345678-1234-4234-8234-123456789012"
+        }
+      }
+    ],
+    "response": {
+      "result": {
+        "sent": true,
+        "destinations": 1
+      }
+    }
+  },
+  "onebot": {
+    "requests": [
+      {
+        "method": "POST",
+        "path": "/send_group_msg",
+        "body": {
+          "group_id": 12345,
+          "message": [
+            {
+              "type": "text",
+              "data": {
+                "text": "The build completed ✓"
+              }
+            }
+          ]
+        },
+        "headers": {
+          "authorization": "Bearer fixture-token"
+        }
+      }
+    ],
+    "response": {
+      "result": {
+        "sent": true,
+        "destinations": 1
+      }
+    }
+  },
+  "invalid": {
+    "requests": [],
+    "response": {
+      "error": "Invalid notification URL at destination 2."
+    }
+  },
+  "invalid-type": {
+    "requests": [],
+    "response": {
+      "error": "Notification type must be info, success, warning, or failure."
+    }
+  },
+  "failed": {
+    "requests": [
+      {
+        "method": "POST",
+        "path": "/fail",
+        "body": {
+          "version": "1.0",
+          "title": "",
+          "message": "The build completed ✓",
+          "attachments": [],
+          "type": "info"
+        },
+        "headers": {}
+      },
+      {
+        "method": "POST",
+        "path": "/second",
+        "body": {
+          "version": "1.0",
+          "title": "",
+          "message": "The build completed ✓",
+          "attachments": [],
+          "type": "info"
+        },
+        "headers": {}
+      }
+    ],
+    "response": {
+      "error": "Notification delivery failed for destination(s): 1."
+    }
+  },
+  "simulation": {
+    "requests": [],
+    "response": {
+      "error": "Simulation blocked closure \"notify.send\" because it requires network and has no simulator."
+    }
+  }
+}

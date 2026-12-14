@@ -8,7 +8,7 @@ import type {
   PuckLayout
 } from '../types/puckLayout';
 
-const regionIds: LayoutRegionId[] = ['header', 'sidebar', 'canvas', 'inspector'];
+const regionIds: LayoutRegionId[] = ['header', 'sidebar', 'canvas', 'inspector', 'simulator'];
 
 const makeId = () => {
   if (typeof crypto !== 'undefined' && 'randomUUID' in crypto) return (crypto as any).randomUUID();
@@ -21,7 +21,9 @@ export function layoutToPuckData(layout: PuckLayout): PuckData {
 
   const slotBlocks = (regionId: LayoutRegionId) => {
     const region = regionMap[regionId] as LayoutRegion | undefined;
-    return (region?.blocks ?? []).map((block) => ({
+    const legacy = regionMap.inspector?.blocks.filter(({ name }) => name === 'SimulatorPanel') ?? [];
+    const blocks = region?.blocks ?? (regionId === 'simulator' ? legacy : []);
+    return blocks.filter(({ name }) => regionId !== 'inspector' || name !== 'SimulatorPanel').map((block) => ({
       id: makeId(),
       type: block.name,
       props: {
@@ -43,7 +45,8 @@ export function layoutToPuckData(layout: PuckLayout): PuckData {
         header: slotBlocks('header'),
         sidebar: slotBlocks('sidebar'),
         canvas: slotBlocks('canvas'),
-        inspector: slotBlocks('inspector')
+        inspector: slotBlocks('inspector'),
+        simulator: slotBlocks('simulator')
       }
     }
   ];
@@ -99,10 +102,11 @@ export function buildPuckConfig(registry: ComponentRegistry): Config {
           header: { type: 'slot', allow: allowed('header') },
           sidebar: { type: 'slot', allow: allowed('sidebar') },
           canvas: { type: 'slot', allow: allowed('canvas') },
-          inspector: { type: 'slot', allow: allowed('inspector') }
+          inspector: { type: 'slot', allow: allowed('inspector') },
+          simulator: { type: 'slot', allow: allowed('simulator') }
         },
         render: (props: any) => {
-          const { header, sidebar, canvas, inspector } = props as Record<LayoutRegionId, React.ReactNode>;
+          const { header, sidebar, canvas, inspector, simulator } = props as Record<LayoutRegionId, React.ReactNode>;
           const renderSlot = (slotValue: React.ReactNode) => {
             if (typeof slotValue === 'function') {
               return (slotValue as () => React.ReactNode)();
@@ -115,8 +119,8 @@ export function buildPuckConfig(registry: ComponentRegistry): Config {
             style={{
               display: 'grid',
               gridTemplateColumns: '320px 1fr 360px',
-              gridTemplateRows: '70px 1fr',
-              gridTemplateAreas: `"header header header" "sidebar canvas inspector"`,
+              gridTemplateRows: '70px 1fr auto',
+              gridTemplateAreas: `"header header header" "sidebar canvas inspector" "sidebar simulator inspector"`,
               gap: 12,
               padding: 12,
               background: 'var(--bg-panel)',
@@ -128,6 +132,7 @@ export function buildPuckConfig(registry: ComponentRegistry): Config {
             <div style={{ gridArea: 'header' }}>{renderSlot(header)}</div>
             <div style={{ gridArea: 'sidebar' }} className="stack" aria-label="Sidebar">{renderSlot(sidebar)}</div>
             <div style={{ gridArea: 'canvas' }} className="stack" aria-label="Canvas">{renderSlot(canvas)}</div>
+            <div style={{ gridArea: 'simulator' }} className="stack" aria-label="Simulator">{renderSlot(simulator)}</div>
             <div style={{ gridArea: 'inspector' }} className="stack" aria-label="Inspector">{renderSlot(inspector)}</div>
           </div>
           );

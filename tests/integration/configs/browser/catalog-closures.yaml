@@ -1,0 +1,7 @@
+closures:
+  - type: template
+    name: catalog-label
+    template: respond
+    body:
+      source: shared-yaml
+      label: ${state.request.query.label}

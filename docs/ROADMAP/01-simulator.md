@@ -1,6 +1,6 @@
 # Simulator (input-aware flow simulation)
 
-**Status: Initial WebContainer product experience implemented.** Closures declare capabilities, pure closures execute normally, side-effect closures require an explicit simulator, and simulation fails closed otherwise. `ui-v2` can now boot a bundled real engine in the browser, seed JSON state, run a flow, and show final state plus recorder events. Input-specific state builders, canvas heatmaps, browser-compatible plugin packaging, and a dedicated non-demo runner API/CLI remain.
+**Status: Direct Rust WASM simulator implemented.** Closures declare capabilities, pure closures execute normally, side-effect closures require an explicit simulator, and simulation fails closed otherwise. `ui-v2` can now boot a bundled real engine in the browser, seed JSON state, run a flow, and show final state plus recorder events. Input-specific state builders, canvas heatmaps, browser-compatible plugin packaging, and a dedicated non-demo runner API/CLI remain.
 
 This is a WIP: I don't think the following is complete or even really what we want for this feature. But it's a start.
 
@@ -25,7 +25,7 @@ Simulating close to production logic finds config errors early and enables repea
 - `docs`: describe schema additions and safe-side-effect policy.
 
 ## Acceptance Criteria
-- The WebContainer process transport returns trace events for core/YAML flows without a cross-origin preview-server request. A production runner endpoint remains optional follow-up work.
+- The WASM worker returns trace events for Core and YAML flows locally. A production runner endpoint remains optional follow-up work.
 - UI can run a simulation and show per-node enter/exit events. Canvas marking remains.
 - No real network/DB/file calls occur during simulation (verified by stubbing in tests).
 

@@ -1,19 +1,30 @@
-version: '3.9'
 services:
   orchestrator:
-    build: .
+    build:
+      context: .
+      target: runner
+    init: true
+    restart: unless-stopped
     ports:
-      - "4100:4100"
+      - "127.0.0.1:4100:4100"
     environment:
-      - NODE_ENV=production
-      - PORT=4100
+      PORT: 4100
+      RULE_LOOM_STORAGE_DRIVER: file
+      RULE_LOOM_STORAGE_DIR: /app/workspace
+      RULE_LOOM_RUNNER_TOKEN: ${RULE_LOOM_RUNNER_TOKEN:-local-development-token}
     volumes:
       - ./docker/orchestrator.yaml:/app/config/orchestrator.yaml:ro
-      - ruleloom-db:/app/.ruleloom
+      - ./docker/runner.yaml:/app/config/runner.yaml:ro
+      - ruleloom-workspace:/app/workspace
     develop:
       watch:
         - path: .
           action: rebuild
+          ignore:
+            - node_modules/
+            - packages/*/dist/
+            - packages/rule-loom-editor/generated/
+            - rust-backend/target/
   prometheus:
     image: prom/prometheus:latest
     command:
@@ -24,8 +35,9 @@ services:
       - ./docker/prometheus.yml:/etc/prometheus/prometheus.yml:ro
       - prometheus-data:/prometheus
     depends_on:
-      - orchestrator
+      orchestrator:
+        condition: service_healthy
 
 volumes:
-  ruleloom-db:
+  ruleloom-workspace:
   prometheus-data:

@@ -1,0 +1,27 @@
+version: 1
+inputs:
+  - type: http
+    triggers:
+      - path: /orders
+        flow: review-order
+flows:
+  - name: review-order
+    steps:
+      - closure: core.branch
+        parameters:
+          cases:
+            - when:
+                - closure: core.greater-than
+                  parameters:
+                    left: ${state.request.body.total}
+                    right: 100
+              then:
+                - closure: core.respond
+                  parameters:
+                    status: 202
+                    body: { status: review, customer: '${state.request.body.customer}' }
+          otherwise:
+            - closure: core.respond
+              parameters:
+                status: 200
+                body: { status: approved }

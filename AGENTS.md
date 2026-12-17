@@ -1,23 +1,17 @@
 # Repository Guidelines
 
 ## Project Structure & Modules
-- Monorepo managed with npm workspaces; core packages live under `packages/` (`rule-loom-engine`, `rule-loom-core`, `rule-loom-lib`, `rule-loom-runner`, `rule-loom-orchestrator`, `rule-loom-orchestrator-ui`, `ui-v2`), and plugins under `plugins/` (Slack, S3, Postgres, etc.).
-- Shared docs and diagrams are in `docs/`; runnable examples sit in `examples/`.
-- Documentation lives primarily in `docs/` (e.g., `ARCHITECTURE.md`, `CONFIGURATION.md`, `SCREENSHOTS.md`, and `ROADMAP/`); package-specific guides live in each package's `README.md`.
-- Prisma schema/database config is at `prisma/schema.prisma`; generated artifacts go to each package’s `dist/`.
-- Top-level tests live in `tests/` with helpers under `tests/helpers` and integration suites in `tests/integration`.
+- The Rust backend, native plugins, and browser WASM library live under `rust-backend/`. Plugin manifests and YAML plugin documentation live under `plugins/`.
+- The React editor and administration UI are npm workspaces under `packages/`. Build artifacts go to their respective `dist/` directories.
+- Backend integration tests and reference expectations live under `rust-backend/tests/`. Shared YAML fixtures and frontend integration tests live under `tests/integration/`.
+- Shared docs live under `docs/`.
 
 ## Build, Test, and Run
-- `npm install` – install workspace dependencies.
-- `npm run build` – build all workspaces in dependency order (emits `dist/` per package).
-- Run TypeScript builds through the repository or workspace build scripts (for example, `npm run build` or `npm run build --workspace <workspace>`). Do not invoke `tsc` with individual source-file paths, because that bypasses the project `outDir` and can emit `.js`, `.d.ts`, and source-map files beside files in `src/`.
-- Keep all generated build outputs in the package-specific `dist/` directory. Before finishing build-related work, check that no generated `.js`, `.d.ts`, `*.map`, or `*.tsbuildinfo` files were added under `src/`.
-- `npm run dev` – start `rule-loom-runner` in watch/ts-node mode for local YAML configs.
-- `npm run start` – launch the compiled runner.
-- `npm run test` – execute the TypeScript unit suite (`tests/engine.spec.ts`) via `ts-node`.
-- `npm run test:integration` – run Vitest integration suites using `vitest.config.ts`.
-- `npx prisma migrate deploy --schema prisma/schema.prisma` – apply DB schema changes (required before orchestrator runs).
-- Dockerized orchestrator+UI: `./dev.sh` (uses `docker-compose.yml` and `docker/orchestrator.yaml`).
+- `npm ci` installs frontend and test dependencies.
+- `npm run build` builds both frontend packages and the editor's WASM module. Build TypeScript through the workspace scripts so generated files stay outside `src/`.
+- `npm run check` builds the frontend, runs both test suites, and checks the diff for whitespace issues.
+- `npm run test:backend` runs the native integration tests. See [backend coverage](docs/RUST_BACKEND_PARITY.md) for opt-in services.
+- `npm run dev` starts the Rust orchestrator on the sample config. `./dev.sh` starts the Dockerized stack.
 
 ## Coding Style & Naming
 - TypeScript, ES modules, `strict` mode enforced via `tsconfig.base.json`; keep outputs typed.
@@ -26,17 +20,17 @@
 - Keep closures, flows, and schema types documented inline when adding metadata or new parameters.
 
 ## Testing Guidelines
-- Co-locate fast specs near entry points or add to `tests/`; use `*.spec.ts` naming.
+- Use Cargo integration tests for backend changes and Vitest `*.spec.ts` or `*.spec.tsx` files for frontend changes.
 - Favor Vitest for new suites; mock external services and cover happy + error branches for closures and orchestrator routes.
-- Integration tests should spin minimal configs and assert HTTP behavior; keep fixtures in `tests/setup` or `tests/helpers`.
+- Integration tests should spin minimal configs and assert HTTP behavior; keep shared YAML fixtures under `tests/integration/configs/`.
 - Aim to cover new public APIs and any change in flow parsing/validation logic.
 
 ## Commit & Pull Requests
 - Use concise, imperative commit subjects (e.g., “Add closures tab”, “Fix Slack plugin auth”) and keep body wrapped at ~72 chars when needed.
-- For PRs: include a short summary, linked issue/ticket, testing notes (`npm run test`, `npm run test:integration`), and screenshots for UI changes (`rule-loom-orchestrator-ui` / `ui-v2`).
+- For PRs: include a short summary, linked issue/ticket, testing notes (`npm run test`, `npm run test:integration`), and screenshots for `rule-loom-editor` changes.
 - Highlight schema or migration changes and any new environment variables (e.g., `RULE_LOOM_DATABASE_URL`) in the description.
 
 ## Security & Configuration Tips
 - Do not commit secrets; prefer environment variables and `.env` files excluded from VCS.
 - When adding new plugins or inputs, validate untrusted payloads at the boundary and keep defaults non-destructive (read-only where possible).
-- Ensure new Prisma migrations are idempotent for Docker and CI environments; document required ports or external services in the PR.
+- Ensure SQLite schema changes are idempotent for Docker and CI environments; document required ports or external services in the PR.

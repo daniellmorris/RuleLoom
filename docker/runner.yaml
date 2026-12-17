@@ -1,0 +1,42 @@
+version: 1
+secrets:
+  inline:
+    RUNNER_TOKEN: local-development-token
+  env:
+    RUNNER_TOKEN: RULE_LOOM_RUNNER_TOKEN
+plugins:
+  - source: file
+    path: ../plugins/rule-loom-core
+  - source: file
+    path: ../plugins/rule-loom-plugin-http
+inputs:
+  - type: http
+    config:
+      port: 3000
+      runnerEndpoint:
+        enabled: true
+        token: "${secrets.RUNNER_TOKEN}"
+        allowedFlows:
+          - dashboard-data
+    triggers:
+      - method: post
+        path: /echo
+        flow: echo-request
+flows:
+  - name: echo-request
+    steps:
+      - closure: core.respond
+        parameters:
+          status: 200
+          body:
+            received: "${state.request.body}"
+  - name: dashboard-data
+    steps:
+      - closure: core.respond
+        parameters:
+          status: 200
+          body:
+            columns: [name, status]
+            rows:
+              - name: example
+                status: ready

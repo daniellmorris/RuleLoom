@@ -1,0 +1,65 @@
+version: 1
+secrets:
+  inline:
+    example: demo
+  files:
+    - key: example-file
+      path: ../../tests/integration/configs/secrets-file.txt
+plugins:
+  - source: config
+    path: ./yaml-plugin.yaml
+  - source: config
+    path: ./yaml-plugin-list.yaml
+  - source: file
+    path: ../../plugins/rule-loom-core
+flows:
+  - name: probe
+    steps:
+      - closure: core.assign
+        parameters:
+          target: output.items
+          value:
+            seed: [1, 2]
+            fixture: "${secrets.example}:${secrets.example-file}"
+      - closure: core.for-each
+        parameters:
+          collection: [hello, world]
+          steps:
+            - closure: core.assign
+              parameters:
+                target: "parts[${state.currentIndex}]"
+                value: "${state.currentItem}"
+      - closure: core.branch
+        parameters:
+          cases:
+              - when:
+                  - closure: core.truthy
+                    parameters:
+                      value: "${state.parts[0]}"
+                then:
+                  - closure: collect
+                    parameters:
+                      items:
+                        seed: [9]
+                        count:
+                          $call:
+                            name: core.length
+                            parameters:
+                              value: "${state.parts}"
+                        inline:
+                          $call:
+                            steps:
+                              - closure: core.equals
+                                parameters:
+                                  left: "${state.parts[1]}"
+                                  right: world
+      - closure: copy-fixture
+      - closure: core.length
+        when:
+          closure: core.equals
+          parameters:
+            left: "${state.response.status}"
+            right: 201
+        assign: result
+        parameters:
+          value: "${state.parts}"

@@ -12,6 +12,8 @@ inputs:
         enabled: true
         token: test-runner-token
         maxTraceEvents: 100
+        allowedFlows:
+          - downstream-flow
     triggers:
       - method: post
         path: /unused

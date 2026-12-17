@@ -1,0 +1,94 @@
+.operations-page {
+  height: 100dvh;
+  overflow: auto;
+}
+.operations-topbar,
+.operations-actions {
+  flex-wrap: wrap;
+}
+.operations-topbar nav {
+  flex-wrap: wrap;
+}
+.operations-content {
+  max-width: 1280px;
+  margin: auto;
+  padding: clamp(12px, 3vw, 32px);
+}
+.operations-grid {
+  display: grid;
+  grid-template-columns: minmax(175px, 240px) minmax(0, 1fr);
+  gap: 16px;
+  align-items: start;
+}
+.operations-grid h2,
+.operations-content h1 {
+  margin: 0;
+}
+.operations-target {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  align-items: flex-start;
+  overflow-wrap: anywhere;
+}
+.operations-page [aria-current='page'],
+.operations-target[aria-pressed='true'] {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+.operations-release {
+  border-top: 1px solid var(--panel-border);
+  padding-top: 12px;
+  justify-content: space-between;
+  overflow-wrap: anywhere;
+}
+.operations-release p {
+  margin: 4px 0;
+}
+.operations-error {
+  color: #fecaca;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.operations-dialog {
+  width: min(680px, calc(100vw - 32px));
+  max-height: calc(100dvh - 32px);
+  overflow: auto;
+  color: var(--text);
+}
+.operations-dialog::backdrop {
+  background: rgba(2, 6, 23, 0.75);
+}
+.operations-dialog label {
+  display: grid;
+  gap: 6px;
+}
+.operations-dialog textarea,
+.operations-dialog pre {
+  font-family: ui-monospace, monospace;
+}
+.operations-dialog pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  overflow: auto;
+  max-height: 40vh;
+}
+@media (max-width: 700px) {
+  .operations-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.deployment-notice {
+  position: fixed;
+  right: 16px;
+  bottom: 16px;
+  z-index: 30;
+  max-width: calc(100vw - 32px);
+  flex-wrap: wrap;
+}
+
+.assistant-setup pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}

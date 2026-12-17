@@ -1,8 +1,8 @@
 # RuleLoom Configuration How-To
 
-This guide walks through the YAML schema understood by `rule-loom-runner`. It is designed to be precise enough for AI tooling (or humans) to generate valid configs.
+This guide walks through the YAML schema understood by the Rust runner. It is designed to be precise enough for AI tooling (or humans) to generate valid configs.
 
-> **Orchestrator persistence:** When these configs are loaded via `rule-loom-orchestrator`, the runner definitions are also stored in SQLite through Prisma. Set `RULE_LOOM_DATABASE_URL` to move the database file (defaults to `.ruleloom/orchestrator.db`) and run `npx prisma migrate deploy --schema prisma/schema.prisma` whenever the schema changes.
+> **Orchestrator storage:** The orchestrator stores runner documents in a portable file workspace by default. Its `storage.driver` can be `file`, `memory`, or `sqlite`. For SQLite, set `storage.databaseUrl` or `RULE_LOOM_DATABASE_URL` to a `file:` URL. The schema is initialized automatically.
 
 ## Top-Level Structure
 
@@ -17,7 +17,7 @@ plugins:                  # optional; defaults to []
     ref: main
     path: plugins/rule-loom-plugin-http
 inputs:                   # optional; defaults to []
-  - type: http            # HTTP input (Express app)
+  - type: http            # HTTP input
     config:
       basePath: /api      # optional prefix for all routes
       bodyLimit: 1mb      # optional (string or number) for JSON/body parsers
@@ -27,6 +27,7 @@ inputs:                   # optional; defaults to []
       runnerEndpoint:     # disabled unless explicitly enabled
         enabled: true
         token: "${secrets.RUNNER_TOKEN}"
+        allowedFlows: [dashboard-data]
         allowSimulation: false
         maxTraceEvents: 1000
         maxCallDepth: 8
@@ -39,7 +40,7 @@ inputs:                   # optional; defaults to []
           headers:
             x-static: value
           body: {}
-  - type: scheduler       # Bree-backed scheduler jobs
+  - type: scheduler       # scheduler jobs
     triggers:
       - name: heartbeat
         flow: flow-name
@@ -83,7 +84,7 @@ Plugins can be loaded from these sources:
 
 - `file` – local path to a plugin directory or file.
 - `github` – GitHub repo + ref (branch/tag/commit) + optional path.
-- `npm` / `store` – resolve from installed packages (by name/version).
+- `npm` / `store` – find a local manifest by package name. This does not install packages or enforce versions.
 - `config` – YAML/JSON with `closures:` (safe, no JS).
 
 Example GitHub plugin spec:
@@ -95,20 +96,17 @@ plugins:
     ref: main
     path: plugins/rule-loom-plugin-http
     name: HTTP Input & Closures
-    build:
-      - npm install
-      - npm run build
-    trustBuild: true      # required when build commands are present
 ```
 
-GitHub plugins are cached under `~/.rule-loom/plugins/<repo>@<ref>`. For branch/tag refs, the runner checks the latest commit and only re-downloads when it changes. If the check fails, it keeps the cached plugin. For pinned 40-char SHA refs, no update check is performed.
-When `build` is provided, the runner executes those commands (in order) in the plugin root after download; include any needed install/build steps. If `build` is omitted, the runner runs `npm install --omit=dev` when a `package.json` is present.
+GitHub plugins can point `path` at a YAML file with a top-level closure list or a `closures:` mapping. Native plugins use `ruleloom.manifest.yaml` to select a Rust registration already compiled into the host. The loader does not run checkout build commands.
 
-> **Trust boundary:** GitHub plugins are arbitrary executable code and build commands inherit the runner environment. Prefer reviewed plugins pinned to a full commit SHA with an integrity hash. Do not load untrusted branches in a process holding production secrets.
+For branch and tag refs, the loader checks the current commit, fetches a new archive when the ref moves, and uses the previous checkout if the ref lookup is unavailable. A full 40-character commit needs no ref lookup. Set `integrity` to `sha256-<hex>` for the compressed GitHub codeload archive of the configured ref. The archive must pass verification before extraction, and a cached archive must satisfy any requested digest.
 
-### Plugin repositories (ui-v2 catalog)
+The loader caches verified checkouts under `~/.rule-loom/plugins/rust-github`. Set `RULELOOM_PLUGIN_CACHE_DIR` to change the cache root. Archives may contain regular files and directories.
 
-`ui-v2` can load plugin catalogs from `ruleloom.plugins.yaml` / `.json` files hosted at a URL. Each entry points at a plugin manifest URL, and relative paths are resolved against the catalog URL.
+### Plugin repositories (rule-loom-editor catalog)
+
+`rule-loom-editor` can load plugin catalogs from `ruleloom.plugins.yaml` / `.json` files hosted at a URL. Each entry points at a plugin manifest URL, and relative paths are resolved against the catalog URL.
 
 ```yaml
 version: 1
@@ -122,27 +120,147 @@ plugins:
     manifest: plugins/rule-loom-core/ruleloom.manifest.yaml
   - id: http
     name: "HTTP Input & Closures"
-    description: "Express-based HTTP input plugin."
+    description: "HTTP input plugin."
     manifest: plugins/rule-loom-plugin-http/ruleloom.manifest.yaml
 ```
 
 When the manifest URL is hosted on `raw.githubusercontent.com`, the UI can derive a GitHub plugin spec automatically and add it to the runner config (`source: github`, with `repo/ref/path`). Non-GitHub hosts still load manifests for catalog display, but won’t auto-generate GitHub specs.
 
-### `type: http`
+Use an explicit `github` mapping when the ref contains a slash, the runner
+loads a YAML file, or the archive has a configured digest. The `manifest`
+URL supplies editor metadata. The GitHub mapping is exported to runner YAML.
+
+```yaml
+plugins:
+  - id: reusable
+    name: Reusable closures
+    manifest: ./closures.yaml
+    github:
+      repo: example/workflows
+      ref: feature/demo
+      path: plugins/closures.yaml
+```
+
+Add `integrity: sha256-<hex>` under `github` to check the archive against a
+digest. The admin action **Refresh GitHub plugins** checks branch and tag refs and
+opens a release preview for the saved runner configuration. If archive verification fails,
+the currently running configuration remains active.
+
+### Runner releases
+
+Use **Edit → Preview changes** in runner admin to validate a candidate and
+review the YAML, mount path, and resolved GitHub commits. **Apply release**
+checks that the active release and the previewed candidate still match. If a
+branch moves during review, request a fresh preview.
+
+**Release history** keeps the latest ten applied snapshots, including the
+active one. Preview a rollback before applying it as a new release. File and
+SQLite storage retain release history across restart. Keep the GitHub plugin
+cache alongside the runner storage to restore the exact verified archives.
+Docker stores that cache under the workspace volume by default. Release
+history captures runner YAML and GitHub archives. Files referenced outside
+GitHub, environment variables, external services, and local plugin binaries
+remain external dependencies.
+
+## Standalone projects with multiple YAML files
+
+Start the project with `rule-loom-backend serve path/to/runner.yaml`. The
+runner loads the files listed under `files` in order. Paths are relative to
+the root file and must stay inside its directory.
+
+`runner.yaml`:
+
+```yaml
+version: 1
+files:
+  - flows/lights.yaml
+  - flows/alerts.yaml
+plugins:
+  - { source: npm, name: rule-loom-core }
+  - { source: npm, name: rule-loom-plugin-http }
+inputs:
+  - type: http
+    id: web
+    config: { host: 127.0.0.1, port: 3000, basePath: /api }
+```
+
+`flows/lights.yaml`:
+
+```yaml
+flows:
+  - name: lights
+    steps:
+      - closure: core.respond
+        parameters: { body: lights }
+httpRoutes:
+  web:
+    - { method: POST, path: /lights, flow: lights }
+```
+
+`flows/alerts.yaml` can add another route under `httpRoutes.web`. Both files
+use the same socket and listener settings. Routes can share a path when
+their methods differ. Duplicate method and effective route patterns on one
+socket fail before any input starts. Diagnostics name both source files.
+Distinct listener addresses or ports allow independent sockets. The HTTP
+host defaults to `0.0.0.0`. Use a loopback address to keep a listener local.
+
+Included files can contain `flows`, declarative `closures`, `inputs`, and
+`httpRoutes`. Keep global settings, plugins, secrets, module closures,
+and shared listener definitions in the root. Existing single-file configs
+use the same command. Managed releases store a single YAML snapshot.
+
+In the editor, use **Open project folder** to link a folder with a
+`runner.yaml` or `runner.yml` and its listed YAML files. Edit or simulate
+the assembled project as usual. **Save project files** writes changed
+files back to their original locations. The editor serializes edited YAML
+from the graph, so comments and formatting in rewritten files can change.
+Use **Import project folder** to work without write access and download
+edited files individually.
+
+## Edit YAML on a mounted server volume
+
+Mount the source folder read-write in the management server. Set
+`sourceFiles.directory` to the path **inside the container** and configure an
+`auth.token` in the server configuration.
+
+```yaml
+auth:
+  token: replace-with-your-server-access-token
+sourceFiles:
+  directory: /configs
+runners:
+  - name: home
+    config: /configs/runner.yaml
+    basePath: /home
+```
+
+In **Runners**, select the runner and choose **Open server files**. Edit in
+the canvas and click **Save server files** in **Import / Export**. RuleLoom
+writes changed files in place. If the source changes on disk after you open
+or save it, reopen the server files before saving or deploying. The source files can include the project root and
+the relative YAML files it lists. Change the file list on the server.
+
+Saving updates the source volume. **Deploy → Apply release** makes the
+saved configuration live. Rollback restores a deployed snapshot while
+retaining the current source files. For a managed multi-file project, use
+one HTTP listener for the mounted runner. Run the project in standalone mode
+to keep multiple HTTP listeners on separate sockets.
+
+## `type: http`
 
 - `config.basePath` – optional route prefix (defaults to `/`).
-- `config.bodyLimit` – forwarded to Express body parsers (string like `1mb` or numeric byte value).
+- `config.bodyLimit` – request-size limit (string like `1mb` or numeric byte value).
 - `config.corsOrigins` / `config.corsMethods` / `config.corsAllowedHeaders` – optional CORS allowlists (string or array; comma-separated strings are accepted).
-- `config.runnerEndpoint` – opt-in `POST /__ruleloom/run` endpoint. `token` enables Bearer authentication; `allowSimulation` controls remote simulation; trace and call-depth limits bound chained requests.
+- `config.runnerEndpoint` – opt-in `POST /__ruleloom/run` endpoint. An enabled endpoint requires a Bearer `token` unless `allowUnauthenticated: true` is explicitly set for isolated development. Use `allowedFlows` to expose only read-only dashboard/query flows. `allowSimulation` controls remote simulation; trace and call-depth limits bound chained requests.
 - `triggers` – array of route descriptors:
   - `method` – HTTP verb (defaults to `post`).
-  - `path` – Express path pattern.
+  - `path` – route pattern, such as `/orders/:id`.
   - `flow` – flow name to execute.
   - `respondWith` – optional fallback response if the flow does not set `state.response`.
 
 ### `type: scheduler`
 
-Described in detail below; groups Bree job triggers.
+Described in detail below; groups scheduler job triggers.
 
 > **Example:** `examples/configs/home-assistant-toggle.yaml` combines the scheduler input with the `http.request` closure from the HTTP plugin and an inline `type: flow` closure to toggle a Home Assistant switch via REST.
 
@@ -175,7 +293,7 @@ WebSocket input provided by `rule-loom-plugin-websocket`:
 
 ## Closure Entries
 
-Every closure must declare a schema (aka signature) describing its parameters and outputs. The core plugin auto-registers the `core.*` utilities, and other plugins (e.g., HTTP, MQTT) register their own closures. Custom modules should return closures with a `signature` property so the runner can validate flow steps before execution. Use `npm run validate -- --config path/to/config.yaml` (or `ruleloom-runner validate -c ...`) to lint a config offline; the orchestrator also exposes `POST /api/runners/validate` for the same check.
+Every closure must declare a schema (aka signature) describing its parameters and outputs. The core plugin auto-registers the `core.*` utilities, and other plugins (e.g., HTTP, MQTT) register their own closures. Custom modules should return closures with a `signature` property so the runner can validate flow steps before execution. The orchestrator exposes `POST /api/runners/validate` for config checks.
 
 Closures should declare `capabilities`: any combination of `pure`, `network`, `database`, `filesystem`, `message`, or `process`. Simulation treats omitted capabilities as unknown and blocks the closure unless it has an explicit `simulate` handler or a YAML test mock.
 
@@ -194,13 +312,13 @@ closures:
 ```
 
 ### `type: module`
-Loads closures from a local module. The module can export a single closure, an array, or a factory function. An optional `config` object is passed to factories.
+Selects a native registration supplied by an embedding Rust application through `NativePlugins::insert_module`. The module path and export identify the registration. The optional `config` object is passed to that registration.
 
 ```yaml
 closures:
   - type: module
-    module: ./my-closures.js
-    export: createClosures  # optional; defaults to default export
+    module: ./my-closures
+    export: default
     config:
       featureFlag: true
 ```
@@ -349,12 +467,12 @@ Job fields:
 
 - `name` – unique identifier.
 - `flow` – name of the flow to execute.
-- `interval` / `cron` / `timeout` – scheduling hints; at least one must be provided. Strings are passed directly to Bree; numbers use milliseconds. `timeout` represents a one-off delay.
+- `interval` / `cron` / `timeout` – scheduling hints; at least one must be provided. Durations accept strings such as `1s` or numbers in milliseconds. `timeout` represents a one-off delay.
 - `initialState` – optional object cloned before each execution.
 - `runtime` – merged into the execution runtime; the engine automatically adds `scheduler.job` and `scheduler.triggeredAt`.
 - `enabled` – set to `false` to skip the job without removing it from the config.
 
-Scheduler runs are tracked on the runner instance (`runner.scheduler.jobStates`) for observability and testing.
+Inspect scheduled jobs through `/api/runners/{id}/jobs` and run metrics through `/metrics`.
 
 ## Inline Flow Closures
 
@@ -382,6 +500,6 @@ flows:
 
 ## Putting It All Together
 
-A minimal yet expressive configuration combining these features is provided at `packages/rule-loom-runner/config/example.http.yaml`. The test suite under `tests/engine.spec.ts` contains further examples you can mirror when generating configs programmatically.
+See [the sample HTTP runner](../docker/runner.yaml) and [integration fixtures](../tests/integration/configs/) for runnable configs.
 
-Feel free to extend the schema (e.g., new closure presets or input adapters) by updating `packages/rule-loom-runner/src/config.ts` and documenting the change in this guide.
+The runner schema is defined in [the Rust config module](../rust-backend/src/config.rs).

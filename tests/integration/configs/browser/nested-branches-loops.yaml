@@ -1,0 +1,77 @@
+version: 1
+plugins:
+  - {source: file, path: ./plugins/rule-loom-core}
+  - {source: file, path: ./plugins/rule-loom-plugin-http}
+inputs:
+  - type: http
+    id: orders
+    config: {runnerEndpoint: {enabled: false, mode: {json: true}}}
+    triggers:
+      - {method: post, path: /orders, flow: nested, $meta: {id: webhook}}
+flows:
+  - name: nested
+    steps:
+      - type: branch
+        $meta: {id: outer}
+        cases:
+          - label: Process
+            when:
+              - {closure: core.truthy, $meta: {id: enabled}, parameters: {value: '${state.input.enabled}'}}
+            then:
+              - closure: core.for-each
+                $meta: {id: each-order}
+                parameters:
+                  collection: [{kind: priority, id: first}, {kind: ordinary, id: second}]
+                  steps:
+                    - closure: core.branch
+                      $meta: {id: classify}
+                      parameters:
+                        cases:
+                          - label: Priority
+                            when:
+                              - {closure: core.equals, $meta: {id: condition}, parameters: {left: '${state.currentItem.kind}', right: priority}}
+                            then:
+                              - closure: core.assign
+                                $meta: {id: priority}
+                                parameters:
+                                  target: 'out.${state.currentItem.id}'
+                                  value:
+                                    routing: {queue: express, enabled: true}
+                                    steps: [{closure: audit-metadata, detail: {source: fixture}}]
+                              - closure: core.for-each
+                                $meta: {id: each-tag}
+                                collection:
+                                  - {name: fragile, meta: {rank: 1}}
+                                  - {name: gift, meta: {rank: 2}}
+                                steps:
+                                  - closure: core.assign
+                                    $meta: {id: tag}
+                                    parameters:
+                                      target: 'tags.${state.currentItem.name}'
+                                      value: {rank: '${state.currentItem.meta.rank}', visible: true}
+                              - closure: core.assign
+                                $meta: {id: outer-resumed}
+                                parameters:
+                                  target: 'resumed.${state.currentItem.id}'
+                                  value: {kind: '${state.currentItem.kind}', index: '${state.currentIndex}'}
+                        otherwise:
+                          - closure: core.assign
+                            $meta: {id: ordinary}
+                            parameters:
+                              target: 'out.${state.currentItem.id}'
+                              value: {routing: {queue: standard, enabled: false}}
+        otherwise:
+          - closure: core.branch
+            $meta: {id: suspended}
+            parameters:
+              cases:
+                - when:
+                    - {closure: core.truthy, $meta: {id: forced}, parameters: {value: false}}
+                  then:
+                    - {closure: core.assign, $meta: {id: skipped}, parameters: {target: out, value: {mode: forced}}}
+              otherwise:
+                - {closure: core.assign, $meta: {id: halted}, parameters: {target: out, value: {mode: halted}}}
+      - closure: core.respond
+        $meta: {id: reply}
+        parameters:
+          body: {orders: '${state.out}', tags: '${state.tags}', resumed: '${state.resumed}'}

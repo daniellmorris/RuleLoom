@@ -1,0 +1,494 @@
+{
+  "mock": {
+    "response": {
+      "state": {
+        "request": {
+          "body": {
+            "message": "checkout failed"
+          }
+        },
+        "ai": {
+          "generated": {
+            "text": "mock:Summarize: checkout failed",
+            "model": "mock",
+            "usage": {
+              "inputTokens": 0,
+              "outputTokens": 0
+            }
+          },
+          "ticket": {
+            "priority": "low",
+            "summary": "mock-summary"
+          },
+          "category": {
+            "label": "billing",
+            "confidence": 0,
+            "reason": "mock-reason"
+          },
+          "embedding": {
+            "embeddings": [
+              [
+                0.5035105315947843,
+                0.015,
+                0.02
+              ]
+            ],
+            "model": "mock-embedding",
+            "usage": {
+              "inputTokens": 0
+            }
+          }
+        }
+      },
+      "lastResult": {
+        "embeddings": [
+          [
+            0.5035105315947843,
+            0.015,
+            0.02
+          ]
+        ],
+        "model": "mock-embedding",
+        "usage": {
+          "inputTokens": 0
+        }
+      }
+    },
+    "requests": []
+  },
+  "providers": {
+    "response": {
+      "state": {
+        "request": {
+          "body": {
+            "message": "checkout failed"
+          }
+        },
+        "raw": {
+          "id": "mock-chat",
+          "model": "fixture-model",
+          "choices": [
+            {
+              "message": {
+                "content": "{\"ok\":true}"
+              }
+            }
+          ],
+          "usage": {
+            "total_tokens": 4
+          }
+        },
+        "generated": {
+          "text": "{\"ok\":true}",
+          "json": {
+            "ok": true
+          },
+          "usage": {
+            "total_tokens": 4
+          },
+          "model": "fixture-model",
+          "raw": {
+            "id": "mock-chat",
+            "model": "fixture-model",
+            "choices": [
+              {
+                "message": {
+                  "content": "{\"ok\":true}"
+                }
+              }
+            ],
+            "usage": {
+              "total_tokens": 4
+            }
+          }
+        },
+        "embed": {
+          "embeddings": [
+            [
+              0.5,
+              0.25
+            ]
+          ],
+          "usage": {
+            "total_tokens": 3
+          },
+          "model": "fixture-embedding",
+          "raw": {
+            "data": [
+              {
+                "index": 0,
+                "embedding": [
+                  0.5,
+                  0.25
+                ]
+              }
+            ],
+            "model": "fixture-embedding",
+            "usage": {
+              "total_tokens": 3
+            }
+          }
+        }
+      },
+      "lastResult": {
+        "embeddings": [
+          [
+            0.5,
+            0.25
+          ]
+        ],
+        "usage": {
+          "total_tokens": 3
+        },
+        "model": "fixture-embedding",
+        "raw": {
+          "data": [
+            {
+              "index": 0,
+              "embedding": [
+                0.5,
+                0.25
+              ]
+            }
+          ],
+          "model": "fixture-embedding",
+          "usage": {
+            "total_tokens": 3
+          }
+        }
+      }
+    },
+    "requests": [
+      {
+        "method": "POST",
+        "path": "/v1/chat/completions",
+        "body": {
+          "model": "fixture-model",
+          "messages": [
+            {
+              "role": "user",
+              "content": "hello"
+            }
+          ],
+          "temperature": 0
+        },
+        "fakeToken": true
+      },
+      {
+        "method": "POST",
+        "path": "/v1/chat/completions",
+        "body": {
+          "model": "fixture-model",
+          "messages": [
+            {
+              "role": "user",
+              "content": "hello JSON"
+            }
+          ],
+          "max_tokens": 10,
+          "response_format": {
+            "type": "json_object"
+          }
+        },
+        "fakeToken": true
+      },
+      {
+        "method": "POST",
+        "path": "/v1/embeddings",
+        "body": {
+          "model": "fixture-embedding",
+          "input": "hello",
+          "encoding_format": "base64"
+        },
+        "fakeToken": true
+      }
+    ]
+  },
+  "storage": {
+    "response": {
+      "put": {
+        "status": 200,
+        "etag": "\"local-etag\""
+      },
+      "signed": {
+        "path": "/test-bucket/demo.txt",
+        "expiresIn": 90,
+        "algorithm": "AWS4-HMAC-SHA256",
+        "validSignature": true
+      }
+    },
+    "requests": [
+      {
+        "method": "PUT",
+        "path": "/test-bucket/demo.txt",
+        "body": "demo",
+        "contentType": "text/plain"
+      }
+    ]
+  },
+  "tools": {
+    "response": {
+      "state": {
+        "request": {
+          "body": {
+            "message": "checkout failed"
+          }
+        },
+        "toolRequest0": {
+          "id": "mock-tool-call",
+          "model": "fixture-model",
+          "choices": [
+            {
+              "message": {
+                "role": "assistant",
+                "content": null,
+                "tool_calls": [
+                  {
+                    "id": "call_fixture",
+                    "type": "function",
+                    "function": {
+                      "name": "lookup_status",
+                      "arguments": "{\"service\":\"checkout\"}"
+                    }
+                  }
+                ]
+              },
+              "finish_reason": "tool_calls"
+            }
+          ]
+        },
+        "toolResponse0": {
+          "id": "mock-chat",
+          "model": "fixture-model",
+          "choices": [
+            {
+              "message": {
+                "content": "{\"ok\":true}"
+              }
+            }
+          ],
+          "usage": {
+            "total_tokens": 4
+          }
+        },
+        "toolRequest1": {
+          "text": "",
+          "model": "fixture-model",
+          "raw": {
+            "id": "mock-tool-call",
+            "model": "fixture-model",
+            "choices": [
+              {
+                "message": {
+                  "role": "assistant",
+                  "content": null,
+                  "tool_calls": [
+                    {
+                      "id": "call_fixture",
+                      "type": "function",
+                      "function": {
+                        "name": "lookup_status",
+                        "arguments": "{\"service\":\"checkout\"}"
+                      }
+                    }
+                  ]
+                },
+                "finish_reason": "tool_calls"
+              }
+            ]
+          }
+        },
+        "toolResponse1": {
+          "text": "{\"ok\":true}",
+          "usage": {
+            "total_tokens": 4
+          },
+          "model": "fixture-model",
+          "raw": {
+            "id": "mock-chat",
+            "model": "fixture-model",
+            "choices": [
+              {
+                "message": {
+                  "content": "{\"ok\":true}"
+                }
+              }
+            ],
+            "usage": {
+              "total_tokens": 4
+            }
+          }
+        }
+      },
+      "lastResult": {
+        "text": "{\"ok\":true}",
+        "usage": {
+          "total_tokens": 4
+        },
+        "model": "fixture-model",
+        "raw": {
+          "id": "mock-chat",
+          "model": "fixture-model",
+          "choices": [
+            {
+              "message": {
+                "content": "{\"ok\":true}"
+              }
+            }
+          ],
+          "usage": {
+            "total_tokens": 4
+          }
+        }
+      }
+    },
+    "requests": [
+      {
+        "method": "POST",
+        "path": "/v1/chat/completions",
+        "body": {
+          "model": "fixture-model",
+          "messages": [
+            {
+              "role": "user",
+              "content": "Check checkout status."
+            }
+          ],
+          "tools": [
+            {
+              "type": "function",
+              "function": {
+                "name": "lookup_status",
+                "parameters": {
+                  "type": "object",
+                  "properties": {
+                    "service": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "service"
+                  ]
+                }
+              }
+            }
+          ],
+          "tool_choice": {
+            "type": "function",
+            "function": {
+              "name": "lookup_status"
+            }
+          },
+          "parallel_tool_calls": false
+        },
+        "fakeToken": true
+      },
+      {
+        "method": "POST",
+        "path": "/v1/chat/completions",
+        "body": {
+          "model": "fixture-model",
+          "messages": [
+            {
+              "role": "user",
+              "content": "Check checkout status."
+            },
+            {
+              "role": "assistant",
+              "content": null,
+              "tool_calls": [
+                {
+                  "id": "call_fixture",
+                  "type": "function",
+                  "function": {
+                    "name": "lookup_status",
+                    "arguments": "{\"service\":\"checkout\"}"
+                  }
+                }
+              ]
+            },
+            {
+              "role": "tool",
+              "tool_call_id": "call_fixture",
+              "content": "{\"status\":\"healthy\"}"
+            }
+          ]
+        },
+        "fakeToken": true
+      },
+      {
+        "method": "POST",
+        "path": "/v1/chat/completions",
+        "body": {
+          "model": "fixture-model",
+          "messages": [
+            {
+              "role": "user",
+              "content": "Check checkout status."
+            }
+          ],
+          "tools": [
+            {
+              "type": "function",
+              "function": {
+                "name": "lookup_status",
+                "parameters": {
+                  "type": "object",
+                  "properties": {
+                    "service": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "service"
+                  ]
+                }
+              }
+            }
+          ],
+          "tool_choice": {
+            "type": "function",
+            "function": {
+              "name": "lookup_status"
+            }
+          },
+          "parallel_tool_calls": false
+        },
+        "fakeToken": true
+      },
+      {
+        "method": "POST",
+        "path": "/v1/chat/completions",
+        "body": {
+          "model": "fixture-model",
+          "messages": [
+            {
+              "role": "user",
+              "content": "Check checkout status."
+            },
+            {
+              "role": "assistant",
+              "content": null,
+              "tool_calls": [
+                {
+                  "id": "call_fixture",
+                  "type": "function",
+                  "function": {
+                    "name": "lookup_status",
+                    "arguments": "{\"service\":\"checkout\"}"
+                  }
+                }
+              ]
+            },
+            {
+              "role": "tool",
+              "tool_call_id": "call_fixture",
+              "content": "{\"status\":\"healthy\"}"
+            }
+          ]
+        },
+        "fakeToken": true
+      }
+    ]
+  }
+}

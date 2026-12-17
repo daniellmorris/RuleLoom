@@ -4,7 +4,7 @@
 
 ## Executive summary
 
-RuleLoom has a capable engine, config-driven runner, plugin ecosystem, two UI generations, an orchestrator, and meaningful integration coverage. Recent work filled many roadmap gaps, but it also expanded the trusted runtime surface faster than the repository's isolation, security, test, and release disciplines. Stabilization should precede more plugin or editor features.
+RuleLoom has a capable engine, config-driven runner, plugin ecosystem, a chosen editor (`rule-loom-editor`), an orchestrator, and meaningful integration coverage. Recent work filled many roadmap gaps, but it also expanded the trusted runtime surface faster than the repository's isolation, security, test, and release disciplines. Stabilization should precede more plugin or editor features.
 
 ## P0: security and isolation
 
@@ -74,11 +74,11 @@ RuleLoom has a capable engine, config-driven runner, plugin ecosystem, two UI ge
 
 ## P2: architecture and product completion
 
-### Consolidate orchestrator v2
+### Canonical orchestrator backend
 
-- `packages/orchestrator-v2` is only a second OpenAPI document while `rule-loom-orchestrator` already implements the service.
-- Merge useful v2 API concepts into the existing package or create a real package; do not maintain two drifting specifications.
-- Add health/meta endpoints, conformance tests, authentication, transactional updates, and documented persistence/restart behavior.
+- **Decision:** `rule-loom-orchestrator` is the canonical service. The duplicate `packages/orchestrator-v2` specification/package is removed rather than developed separately.
+- Useful API concepts have been merged into the existing service, including health/meta endpoints, authentication, transactional updates, and conformance tests.
+- Future backend work extends `rule-loom-orchestrator`; it does not create a parallel v2 implementation.
 
 ### Finish YAML testing
 
@@ -90,10 +90,12 @@ RuleLoom has a capable engine, config-driven runner, plugin ecosystem, two UI ge
 - Publish a narrow typed plugin API, validate manifests with a schema, detect conflicts, apply import/export transformers, and expose plugin status controls.
 - Keep safe/declarative plugins separate from trusted executable plugins.
 
-### Reduce UI duplication
+### Consolidate on rule-loom-editor without removing features
 
-- Decide whether `rule-loom-orchestrator-ui` or `ui-v2` is the strategic editor.
-- Share catalog/flow types and avoid implementing simulation, validation, and builder behavior twice.
+- **Decision:** `rule-loom-editor` is the strategic and default editor.
+- Runner administration is available in the editor’s Runners view. The historical `/admin/` URL opens Runners.
+- Port those capabilities before deleting the legacy package. Share catalog/flow types and avoid implementing simulation, validation, and builder behavior twice.
+- Removing the duplicate `orchestrator-v2` specification removes no runtime feature. Retiring the legacy UI is gated on feature parity, so the roadmap does not intentionally remove user-facing capabilities.
 
 ## Documentation findings
 
@@ -121,6 +123,7 @@ RuleLoom has a capable engine, config-driven runner, plugin ecosystem, two UI ge
 - Made the runner execution endpoint opt-in and authenticated, with request/depth/trace limits and hardened outbound chaining policy.
 - Added capability-based fail-closed simulation and integrated it into YAML tests.
 - Added orchestrator auth, health/meta endpoints, JSON async error handling, API tests, and consolidated the duplicate v2 OpenAPI document.
+- Added a runner-document storage contract with file, memory, and optional Prisma/SQLite adapters; file storage is the default and API saves use optimistic revisions.
 - Hardened GitHub plugin installation/build trust and remote UI plugin loading/conflict detection.
 - Added config size/depth/key validation, safe state paths and merges, and replaced unsafe raw SQL execution helpers.
 - Corrected primary documentation and recorded the remaining product/architecture work below.
@@ -131,13 +134,15 @@ RuleLoom has a capable engine, config-driven runner, plugin ecosystem, two UI ge
 - Upgrade remaining vulnerable dependencies where the fixes require compatible major-version work; keep audit output visible in CI.
 - Add a repository-wide lint/format baseline and generated-manifest drift check that is practical for contributors.
 - Finish input simulators, simulator UI, safe plugins, YAML-defined inputs, UI plugin controls/types, and editor consolidation.
-- Move schema bootstrapping entirely to Prisma migrations; the runtime bootstrap now uses safe static queries but remains a compatibility path.
+- Move the legacy orchestrator administration capabilities into `rule-loom-editor`; do not remove the legacy UI until the parity checklist above is complete.
+- Keep optional Prisma providers isolated behind the storage contract; add provider-specific clients and migrations only when PostgreSQL/MySQL deployments are required.
 
 ## Definition of stabilized
 
 - A clean clone installs reproducibly with `npm ci`.
 - One command runs all unit, plugin, UI, and integration tests reliably.
 - CI builds and tests from scratch and checks manifests/source cleanliness.
+- Clean builds now follow declared workspace dependencies, emit only to `dist/`, and leave committed plugin manifests unchanged; manifest regeneration is an explicit `npm run manifests` step.
 - Two runners can load different plugins without shared registry state.
 - Failed input initialization and failed runner replacement leave no leaked services or downtime.
 - Remote execution is disabled by default or authenticated when enabled.

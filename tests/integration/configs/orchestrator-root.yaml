@@ -1,0 +1,7 @@
+version: 1
+storage:
+  driver: memory
+runners:
+  - name: root
+    config: ./branching.yaml
+    basePath: /

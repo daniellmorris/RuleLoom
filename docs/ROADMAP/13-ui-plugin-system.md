@@ -1,9 +1,9 @@
-# UI plugin system (ui-v2)
+# UI plugin system (rule-loom-editor)
 
 **Status: Partial.** Runtime manifest/module loading and panel, canvas-overlay, palette-provider, validator, and transformer extension points exist, with a sample plugin. Transformers execute in import/export flows; duplicate plugin/extension conflicts and insecure remote URLs are rejected. Enable/disable controls, stable published types, schema-complete manifests, and trust UX remain.
 
 ## Overview
-Introduce a lightweight plugin system for ui-v2 so teams can extend the editor without forking (e.g., custom panels, decorators, validators, import/export hooks).
+Introduce a lightweight plugin system for rule-loom-editor so teams can extend the editor without forking (e.g., custom panels, decorators, validators, import/export hooks).
 
 ## Theory / Intent
 Different teams need bespoke UI affordances (domain-specific inspectors, analytics overlays, lint rules). A plugin API lets them add features safely while keeping the core slim.
@@ -16,7 +16,7 @@ Different teams need bespoke UI affordances (domain-specific inspectors, analyti
 - Add palette groups fed by external catalogs.
 
 ## Implementation Plan
-- Define a plugin manifest for ui-v2 (static JSON/TS): `id`, `name`, `version`, `slots` implemented.
+- Define a plugin manifest for rule-loom-editor (static JSON/TS): `id`, `name`, `version`, `slots` implemented.
 - Expose UI extension points (slots):
   - `panels`: right/left rail components
   - `canvasOverlays`: render-prop on top of Canvas
@@ -27,14 +27,14 @@ Different teams need bespoke UI affordances (domain-specific inspectors, analyti
 - Live load: support a configurable plugin registry (directory/URL list). Provide a “Load plugin” action that fetches a manifest/bundle at runtime and registers slots without rebuilding. Cache by `id@version` and warn on conflicts.
 - Provide a small, documented plugin API (selectors/actions, component hooks). Plugins run in the same JS context; no sandboxing—trust plugin code within the workspace.
 - TypeScript: publish a small `@rule-loom/ui-plugin` types package for plugin authors.
-- Configuration: `uiPlugins` array in a ui-v2 config file, or environment var pointing to plugin bundles.
+- Configuration: `uiPlugins` array in a rule-loom-editor config file, or environment var pointing to plugin bundles.
 
 ## Code Touchpoints
-- `packages/ui-v2/src`:
+- `packages/rule-loom-editor/src`:
   - Add a plugin manager module to register/load plugins and expose slot APIs.
   - Canvas/panels/palette components to render slot content.
   - Validation pipeline to merge core + plugin validators.
-- New types package: `packages/ui-plugin-types` (or publish from ui-v2) with slot interfaces and allowed actions/selectors.
+- New types package: `packages/ui-plugin-types` (or publish from rule-loom-editor) with slot interfaces and allowed actions/selectors.
 - Build tooling: allow plugin bundles to be resolved in Vite config (alias or dynamic import); optional example plugin in `examples/ui-plugin`.
 
 ## Acceptance Criteria

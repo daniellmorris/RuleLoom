@@ -1,0 +1,6 @@
+version: 1
+flows:
+  - name: blocked-network
+    steps:
+      - closure: core.runner-call
+        parameters: { host: 'https://example.test', flow: downstream }

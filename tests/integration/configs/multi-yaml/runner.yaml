@@ -1,0 +1,14 @@
+version: 1
+files:
+  - flows/lights.yaml
+  - flows/alerts.yaml
+plugins:
+  - { source: npm, name: rule-loom-core }
+  - { source: npm, name: rule-loom-plugin-http }
+inputs:
+  - type: http
+    id: web
+    config: { host: 127.0.0.1, port: 0, basePath: /api }
+  - type: http
+    id: private
+    config: { host: 127.0.0.1, port: 0 }

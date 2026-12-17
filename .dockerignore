@@ -1,5 +1,16 @@
 node_modules
 packages/**/node_modules
+.nx
+**/dist
+**/*.tsbuildinfo
+coverage
+.ruleloom
 .git
 .env
 .env.*
+tests
+docs
+examples
+
+rust-backend/target
+packages/rule-loom-editor/generated/wasm

@@ -11,31 +11,29 @@ permissions:
 jobs:
   build-and-test:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 25
 
     steps:
       - uses: actions/checkout@v4
 
       - uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 22
           cache: npm
 
-      - name: Install dependencies
+      - name: Install Rust and WebAssembly tooling
+        run: |
+          rustup toolchain install 1.100.1 --profile minimal --target wasm32-unknown-unknown
+          rustup override set 1.100.1
+          cargo install wasm-bindgen-cli --version 0.2.130 --locked
+
+      - name: Install UI and test dependencies
         run: npm ci
 
-      - name: Report dependency audit
-        continue-on-error: true
-        run: npm audit --omit=dev --audit-level=high
+      - name: Build and test
+        run: npm run check
 
-      - name: Build workspaces
-        run: npm run build
-
-      - name: Run all tests
-        run: npm run test:all
-
-      - name: Check source cleanliness
+      - name: Check generated files
         run: |
-          git diff --check
           git diff --exit-code -- '**/ruleloom.manifest.yaml'
           test -z "$(find packages plugins -path '*/src/*' -type f \( -name '*.js' -o -name '*.js.map' -o -name '*.d.ts.map' -o -name '*.tsbuildinfo' \) -print)"

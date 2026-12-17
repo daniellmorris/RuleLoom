@@ -1,5 +1,8 @@
 version: 1
+storage:
+  driver: file
+  directory: ../.ruleloom
 runners:
   - name: example
-    config: ../packages/rule-loom-runner/config/example.http.yaml
+    config: ./runner.yaml
     basePath: /

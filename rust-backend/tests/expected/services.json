@@ -1,0 +1,355 @@
+{
+  "slack": {
+    "requests": [
+      {
+        "method": "POST",
+        "path": "/api/chat.postMessage",
+        "query": {},
+        "body": {
+          "channel": "channel",
+          "text": "Build & deploy",
+          "thread_ts": "123.4",
+          "blocks": [
+            {
+              "type": "section",
+              "text": {
+                "type": "plain_text",
+                "text": "Build"
+              }
+            }
+          ]
+        },
+        "auth": "Bearer local-fixture-token",
+        "uploadContentType": null,
+        "contentRange": null,
+        "uploadChecksum": null,
+        "notionVersion": null
+      }
+    ],
+    "response": {
+      "result": {
+        "ok": true,
+        "channel": "channel",
+        "ts": "123.45",
+        "response_metadata": {
+          "scopes": [
+            "chat:write",
+            "chat:write.public"
+          ],
+          "acceptedScopes": [
+            "chat:write"
+          ]
+        }
+      }
+    }
+  },
+  "slack-error": {
+    "requests": [
+      {
+        "method": "POST",
+        "path": "/api/chat.postMessage",
+        "query": {},
+        "body": {
+          "channel": "missing",
+          "text": "Build & deploy",
+          "thread_ts": "123.4",
+          "blocks": [
+            {
+              "type": "section",
+              "text": {
+                "type": "plain_text",
+                "text": "Build"
+              }
+            }
+          ]
+        },
+        "auth": "Bearer local-fixture-token",
+        "uploadContentType": null,
+        "contentRange": null,
+        "uploadChecksum": null,
+        "notionVersion": null
+      }
+    ],
+    "response": {
+      "error": "An API error occurred: channel_not_found"
+    }
+  },
+  "notion-create": {
+    "requests": [
+      {
+        "method": "POST",
+        "path": "/v1/pages",
+        "query": {},
+        "body": {
+          "parent": {
+            "database_id": "database"
+          },
+          "properties": {
+            "Name": {
+              "title": [
+                {
+                  "text": {
+                    "content": "Build"
+                  }
+                }
+              ]
+            }
+          }
+        },
+        "auth": "Bearer local-fixture-token",
+        "uploadContentType": null,
+        "contentRange": null,
+        "uploadChecksum": null,
+        "notionVersion": "2022-06-28"
+      }
+    ],
+    "response": {
+      "result": {
+        "object": "page",
+        "id": "fixture-page"
+      }
+    }
+  },
+  "notion-query": {
+    "requests": [
+      {
+        "method": "POST",
+        "path": "/v1/databases/database/query",
+        "query": {},
+        "body": {
+          "sorts": [
+            {
+              "property": "Name",
+              "direction": "ascending"
+            }
+          ],
+          "filter": {
+            "property": "Done",
+            "checkbox": {
+              "equals": true
+            }
+          }
+        },
+        "auth": "Bearer local-fixture-token",
+        "uploadContentType": null,
+        "contentRange": null,
+        "uploadChecksum": null,
+        "notionVersion": "2022-06-28"
+      }
+    ],
+    "response": {
+      "result": {
+        "object": "list",
+        "results": [],
+        "has_more": false
+      }
+    }
+  },
+  "notion-error": {
+    "requests": [
+      {
+        "method": "POST",
+        "path": "/v1/databases/missing/query",
+        "query": {},
+        "body": {},
+        "auth": "Bearer local-fixture-token",
+        "uploadContentType": null,
+        "contentRange": null,
+        "uploadChecksum": null,
+        "notionVersion": "2022-06-28"
+      }
+    ],
+    "response": {
+      "error": "Database not found"
+    }
+  },
+  "sheets": {
+    "requests": [
+      {
+        "method": "POST",
+        "path": "/oauth2/v4/token",
+        "query": {},
+        "body": {
+          "grantType": "urn:ietf:params:oauth:grant-type:jwt-bearer",
+          "claims": {
+            "iss": "fixture@example.test",
+            "scope": "https://www.googleapis.com/auth/spreadsheets",
+            "aud": "https://www.googleapis.com/oauth2/v4/token"
+          }
+        },
+        "auth": null,
+        "uploadContentType": null,
+        "contentRange": null,
+        "uploadChecksum": null,
+        "notionVersion": null
+      },
+      {
+        "method": "POST",
+        "path": "/v4/spreadsheets/sheet/values/'Build Queue'!A1%3AB2:append",
+        "query": {
+          "valueInputOption": "RAW"
+        },
+        "body": {
+          "values": [
+            [
+              7,
+              "build"
+            ]
+          ]
+        },
+        "auth": "Bearer local-fixture-token",
+        "uploadContentType": null,
+        "contentRange": null,
+        "uploadChecksum": null,
+        "notionVersion": null
+      }
+    ],
+    "response": {
+      "result": {
+        "updates": {
+          "updatedRows": 1
+        }
+      }
+    }
+  },
+  "sheets-error": {
+    "requests": [
+      {
+        "method": "POST",
+        "path": "/oauth2/v4/token",
+        "query": {},
+        "body": {
+          "grantType": "urn:ietf:params:oauth:grant-type:jwt-bearer",
+          "claims": {
+            "iss": "fixture@example.test",
+            "scope": "https://www.googleapis.com/auth/spreadsheets",
+            "aud": "https://www.googleapis.com/oauth2/v4/token"
+          }
+        },
+        "auth": null,
+        "uploadContentType": null,
+        "contentRange": null,
+        "uploadChecksum": null,
+        "notionVersion": null
+      },
+      {
+        "method": "POST",
+        "path": "/v4/spreadsheets/missing/values/'Build Queue'!A1%3AB2:append",
+        "query": {
+          "valueInputOption": "RAW"
+        },
+        "body": {
+          "values": [
+            [
+              7,
+              "build"
+            ]
+          ]
+        },
+        "auth": "Bearer local-fixture-token",
+        "uploadContentType": null,
+        "contentRange": null,
+        "uploadChecksum": null,
+        "notionVersion": null
+      }
+    ],
+    "response": {
+      "error": "Spreadsheet not found"
+    }
+  },
+  "gcs": {
+    "requests": [
+      {
+        "method": "POST",
+        "path": "/oauth2/v4/token",
+        "query": {},
+        "body": {
+          "grantType": "urn:ietf:params:oauth:grant-type:jwt-bearer",
+          "claims": {
+            "iss": "fixture@example.test",
+            "scope": "https://www.googleapis.com/auth/iam https://www.googleapis.com/auth/cloud-platform https://www.googleapis.com/auth/devstorage.full_control",
+            "aud": "https://www.googleapis.com/oauth2/v4/token"
+          }
+        },
+        "auth": null,
+        "uploadContentType": null,
+        "contentRange": null,
+        "uploadChecksum": null,
+        "notionVersion": null
+      },
+      {
+        "method": "POST",
+        "path": "/upload/storage/v1/b/fixture-bucket/o",
+        "query": {
+          "name": "folder/log space.txt",
+          "uploadType": "resumable"
+        },
+        "body": {},
+        "auth": "Bearer local-fixture-token",
+        "uploadContentType": "text/plain",
+        "contentRange": null,
+        "uploadChecksum": null,
+        "notionVersion": null
+      },
+      {
+        "method": "PUT",
+        "path": "/upload-session",
+        "query": {},
+        "body": "123456789",
+        "auth": "Bearer local-fixture-token",
+        "uploadContentType": null,
+        "contentRange": "bytes 0-*/*",
+        "uploadChecksum": null,
+        "notionVersion": null
+      }
+    ],
+    "response": {
+      "bucket": "fixture-bucket",
+      "filename": "folder/log space.txt",
+      "origin": "https://storage.googleapis.com",
+      "path": "/fixture-bucket/folder/log%20space.txt",
+      "identity": "fixture@example.test"
+    }
+  },
+  "gmail": {
+    "requests": [
+      {
+        "method": "POST",
+        "path": "/oauth2/v4/token",
+        "query": {},
+        "body": {
+          "grantType": "urn:ietf:params:oauth:grant-type:jwt-bearer",
+          "claims": {
+            "iss": "fixture@example.test",
+            "scope": "https://www.googleapis.com/auth/gmail.send",
+            "aud": "https://www.googleapis.com/oauth2/v4/token",
+            "sub": "sender@example.test"
+          }
+        },
+        "auth": null,
+        "uploadContentType": null,
+        "contentRange": null,
+        "uploadChecksum": null,
+        "notionVersion": null
+      },
+      {
+        "method": "POST",
+        "path": "/gmail/v1/users/sender%40example.test/messages/send",
+        "query": {},
+        "body": {
+          "raw": "VG86IHJlY2lwaWVudEBleGFtcGxlLnRlc3QNClN1YmplY3Q6IEJ1aWxkIGNvbXBsZXRlDQpDb250ZW50LVR5cGU6IHRleHQvcGxhaW47IGNoYXJzZXQ9IlVURi04Ig0KDQpBbGwgY2hlY2tzIHBhc3NlZCDinJM"
+        },
+        "auth": "Bearer local-fixture-token",
+        "uploadContentType": null,
+        "contentRange": null,
+        "uploadChecksum": null,
+        "notionVersion": null
+      }
+    ],
+    "response": {
+      "result": {
+        "id": "fixture-email"
+      }
+    }
+  }
+}

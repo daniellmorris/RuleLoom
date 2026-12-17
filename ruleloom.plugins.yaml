@@ -9,11 +9,11 @@ plugins:
     manifest: plugins/rule-loom-core/ruleloom.manifest.yaml
   - id: http
     name: "HTTP Input & Closures"
-    description: "Express-based HTTP input plugin plus http.request closure."
+    description: "HTTP input and outbound HTTP request closure."
     manifest: plugins/rule-loom-plugin-http/ruleloom.manifest.yaml
   - id: scheduler
     name: "Scheduler Input"
-    description: "Bree-backed scheduler input plugin."
+    description: "Cron and interval scheduler input."
     manifest: plugins/rule-loom-plugin-scheduler/ruleloom.manifest.yaml
   - id: ai
     name: "AI"
@@ -23,6 +23,10 @@ plugins:
     name: "Slack"
     description: "Slack message closures."
     manifest: plugins/rule-loom-plugin-slack/ruleloom.manifest.yaml
+  - id: notify
+    name: "Notifications"
+    description: "Send notifications to Apprise-style destination URLs."
+    manifest: plugins/rule-loom-plugin-notify/ruleloom.manifest.yaml
   - id: s3
     name: "S3"
     description: "AWS S3 plugin."
@@ -51,3 +55,7 @@ plugins:
     name: "Google"
     description: "Google plugin."
     manifest: plugins/rule-loom-plugin-google/ruleloom.manifest.yaml
+  - id: openai
+    name: "OpenAI"
+    description: "OpenAI chat completions with function tools."
+    manifest: plugins/rule-loom-plugin-openai/ruleloom.manifest.yaml

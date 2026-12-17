@@ -1,0 +1,10 @@
+flows:
+  - name: alerts
+    steps:
+      - closure: core.respond
+        parameters: { body: alerts }
+httpRoutes:
+  web:
+    - { method: GET, path: /devices/:id, flow: alerts }
+  private:
+    - { method: POST, path: /devices/:id, flow: alerts }

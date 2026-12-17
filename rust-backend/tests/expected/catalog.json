@@ -1,0 +1,215 @@
+{
+  "rule-loom-core": {
+    "closures": {
+      "core.assign": [
+        "pure"
+      ],
+      "core.respond": [
+        "pure"
+      ],
+      "core.log": [
+        "pure"
+      ],
+      "core.truthy": [
+        "pure"
+      ],
+      "core.equals": [
+        "pure"
+      ],
+      "core.greater-than": [
+        "pure"
+      ],
+      "core.less-than": [
+        "pure"
+      ],
+      "core.includes": [
+        "pure"
+      ],
+      "core.length": [
+        "pure"
+      ],
+      "core.for-each": [
+        "pure"
+      ],
+      "core.branch": [
+        "pure"
+      ],
+      "core.runner-call": [
+        "network"
+      ],
+      "core.date-add": [
+        "pure"
+      ],
+      "core.date-parse": [
+        "pure"
+      ],
+      "core.date-format": [
+        "pure"
+      ],
+      "core.string-replace": [
+        "pure"
+      ],
+      "core.string-split": [
+        "pure"
+      ],
+      "core.string-slugify": [
+        "pure"
+      ],
+      "core.collection-map": [
+        "pure"
+      ],
+      "core.collection-filter": [
+        "pure"
+      ],
+      "core.collection-reduce": [
+        "pure"
+      ],
+      "core.math-add": [
+        "pure"
+      ],
+      "core.math-subtract": [
+        "pure"
+      ],
+      "core.math-multiply": [
+        "pure"
+      ],
+      "core.math-divide": [
+        "pure"
+      ],
+      "core.math-round": [
+        "pure"
+      ]
+    },
+    "inputs": [
+      "init"
+    ]
+  },
+  "rule-loom-plugin-ai": {
+    "closures": {
+      "ai.generate": [
+        "network"
+      ],
+      "ai.extract": [
+        "network"
+      ],
+      "ai.classify": [
+        "network"
+      ],
+      "ai.embed": [
+        "network"
+      ]
+    },
+    "inputs": []
+  },
+  "rule-loom-plugin-google": {
+    "closures": {
+      "google.sheets.append": [
+        "network"
+      ],
+      "google.drive.upload": [
+        "network"
+      ],
+      "google.gmail.send": [
+        "network"
+      ]
+    },
+    "inputs": []
+  },
+  "rule-loom-plugin-http": {
+    "closures": {
+      "http.request": [
+        "network"
+      ]
+    },
+    "inputs": [
+      "http"
+    ]
+  },
+  "rule-loom-plugin-mqtt": {
+    "closures": {
+      "mqtt.publish": [
+        "message",
+        "network"
+      ]
+    },
+    "inputs": [
+      "mqtt"
+    ]
+  },
+  "rule-loom-plugin-mysql": {
+    "closures": {
+      "mysql.query": [
+        "database",
+        "network"
+      ]
+    },
+    "inputs": []
+  },
+  "rule-loom-plugin-notify": {
+    "closures": {
+      "notify.send": [
+        "network"
+      ]
+    },
+    "inputs": []
+  },
+  "rule-loom-plugin-notion": {
+    "closures": {
+      "notion.createPage": [
+        "network"
+      ],
+      "notion.queryDatabase": [
+        "network"
+      ]
+    },
+    "inputs": []
+  },
+  "rule-loom-plugin-openai": {
+    "closures": {
+      "openai.chatCompletion": [
+        "network"
+      ]
+    },
+    "inputs": []
+  },
+  "rule-loom-plugin-postgres": {
+    "closures": {
+      "postgres.query": [
+        "database",
+        "network"
+      ]
+    },
+    "inputs": []
+  },
+  "rule-loom-plugin-s3": {
+    "closures": {
+      "s3.putObject": [
+        "network"
+      ],
+      "s3.getPresignedUrl": [
+        "network"
+      ]
+    },
+    "inputs": []
+  },
+  "rule-loom-plugin-scheduler": {
+    "closures": {},
+    "inputs": [
+      "scheduler"
+    ]
+  },
+  "rule-loom-plugin-slack": {
+    "closures": {
+      "slack.postMessage": [
+        "network"
+      ]
+    },
+    "inputs": []
+  },
+  "rule-loom-plugin-websocket": {
+    "closures": {},
+    "inputs": [
+      "websocket"
+    ]
+  }
+}

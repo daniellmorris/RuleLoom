@@ -1,41 +1,43 @@
-# RuleLoom Monorepo
+# RuleLoom
 
-RuleLoom is a configuration-first execution platform for composing rules, closures, and service flows in TypeScript and YAML. This monorepo contains the core engine, reusable closure library, and tooling that turns YAML configs into running HTTP services or orchestrated multi-flow applications.
+RuleLoom runs YAML workflows with a Rust engine. Workflows can run on demand,
+receive HTTP or MQTT messages, connect to WebSocket services, or run on a
+schedule. The React editor includes a browser simulator built from the same
+Rust engine.
 
-## Highlights
+## Run the example
 
-- **Closure-driven rules engine** – `rule-loom-engine` executes named closures in sequence, supports branch inference, condition chaining, and inline flow invocations.
-- **Config-first authoring** – write YAML to define inputs, flows, inline steps, and `$call` expressions without touching TypeScript.
-- **Core closure library** – `rule-loom-core` ships practical building blocks (`core.assign`, `core.respond`, `core.for-each`, comparisons, includes, length, …).
-- **CLI runner + orchestrator** – run a single configuration via `ruleloom-runner`, or mount multiple configs behind one Express server with `ruleloom-orchestrator`.
-- **Inline lambdas and closure references** – nest step arrays directly in parameters and call closures inline with `$call`.
-- **Scheduled flows** – run jobs on cron/intervals using Bree-backed scheduler.
-- **OpenAPI orchestrator API** – create/destroy runners, inspect routes, and view scheduler state via REST.
-- **SQLite-backed persistence** – orchestrator runner configs live in a Prisma-managed SQLite database so additions through the API survive restarts.
+```sh
+docker compose up --build orchestrator
+curl -fsS http://127.0.0.1:4100/__ruleloom/health
+curl -fsS http://127.0.0.1:4100/echo \
+  -H 'Content-Type: application/json' -d '{"message":"hello"}'
+```
 
-## Repository Layout
+Open <http://127.0.0.1:4100> for RuleLoom Editor. Use **Runners** to check
+health and manage releases. The legacy `/admin/` link opens **Runners**. Docker Compose
+stores runner configs in a volume. Set `RULE_LOOM_RUNNER_TOKEN` before using
+the example runner endpoint outside local development.
 
-| Package | Description |
-| --- | --- |
-| [`rule-loom-lib`](packages/rule-loom-lib/README.md) | Shared utilities (loggers, future helpers) consumed by other packages. |
-| [`rule-loom-engine`](packages/rule-loom-engine/README.md) | Core execution engine that processes flows, closures, branching, and `$call` directives. |
-| [`rule-loom-core`](plugins/rule-loom-core/README.md) | Reusable namespaced closures for state, response, branching, collections, dates, strings, math, and runner chaining. |
-| [`plugins`](plugins/) | Input and closure plugins for HTTP, scheduler, WebSocket, MQTT, AI, data stores, and external services. |
-| [`rule-loom-runner`](packages/rule-loom-runner/README.md) | CLI + library for serving a single YAML config over HTTP. |
-| [`rule-loom-orchestrator`](packages/rule-loom-orchestrator/README.md) | Aggregates multiple runner configs behind one Express app. |
-| [`rule-loom-testing`](packages/rule-loom-testing/README.md) | YAML test runner with mocks, expectations, traces, and CI-friendly reporters. |
-| [`ui-v2`](packages/ui-v2/README.md) | Visual YAML editor with validation, notes, dynamic connectors, dashboards, and trusted UI plugins. |
+### Deploy from the editor
 
-## Documentation
+1. Open **Runners** to add a runner, check health, and inspect routes and
+   scheduled jobs. A runner can use editor YAML or a server-side config path.
+2. Edit the flow in **Editor** and click **Deploy**. Choose a runner if you have several.
+   Review the YAML changes and any resolved GitHub commits before applying.
+3. Use **Release history** on the runner to preview a rollback and restore
+   a prior revision.
 
-- [Architecture Guide](docs/ARCHITECTURE.md) – high-level overview, data flow, and package interactions.
-- [Configuration How-To](docs/CONFIGURATION.md) – detailed YAML schema, closure types, branching rules, `$call`, and inline lambdas.
+The editor asks for a server access token when the server requires one.
+
+For a standalone installation, use `rule-loom-backend serve runner.yaml`
+to start the runner’s own inputs. It does not require the management UI.
 
 ## Connect an AI assistant
 
-The RuleLoom MCP plugin connects to the Rust RuleLoom orchestrator. Open
-**Runners → Connect an AI assistant** in the Rust editor for prompts that
-include your server URL.
+Open **Runners → Connect an AI assistant** for the setup guide. The plugin
+marketplace is hosted in the RuleLoom GitHub repository. The clients fetch
+the plugin automatically.
 
 **Codex**
 
@@ -76,70 +78,43 @@ configuration when checking an unpublished build.
    orchestrator to check missing credentials, a valid connection, and both
    valid and invalid YAML before publishing the marketplace update.
 
-## Getting Started
+## Local development
 
-```bash
+Run the Rust orchestrator on port 4100:
+
+```sh
+cargo run --locked --manifest-path rust-backend/Cargo.toml -- orchestrate docker/orchestrator.yaml
+```
+
+Build the frontend so the same server can serve its static assets:
+
+```sh
+rustup target add wasm32-unknown-unknown
+cargo install wasm-bindgen-cli --version 0.2.130 --locked
 npm ci
-npx prisma migrate deploy --schema prisma/schema.prisma
-npm run build --workspace rule-loom-orchestrator-ui
 npm run build
+npm run check
 ```
 
-Run the sample HTTP runner:
+With Google Chrome installed, run `npm run test:gui` to build the app and
+run the GUI suite in Chrome. It starts isolated local runners and checks
+canvas wiring, object editing, YAML import recovery, GitHub plugin integrity,
+and release rollback across restarts. The GitHub checks use a local fixture.
 
-```bash
-npm run dev              # ts-node entry for rule-loom-runner
-# in another terminal
-curl -X POST http://localhost:3000/echo -d '{"userId":"abc","items":["A","B"]}' -H 'Content-Type: application/json'
-```
+Only development and frontend builds require Node.js. The production image
+runs the native Rust binary and contains the built frontend assets. For a
+workflow with its own standalone listeners, use
+`rule-loom-backend serve path/to/runner.yaml`.
 
-Run the orchestrator with the bundled example:
+## Repository layout
 
-```bash
-npx ruleloom-orchestrator --config packages/rule-loom-orchestrator/config/example.orchestrator.yaml --port 4100
-```
+| Path | Purpose |
+| --- | --- |
+| [rust-backend](rust-backend/) | Engine, runner, orchestrator, native plugins and browser WASM entry point |
+| [plugins](plugins/) | Bundled plugin manifests for the Rust loader and editor |
+| [packages/rule-loom-editor](packages/rule-loom-editor/) | Visual YAML editor, simulator, runner targets, and deployments |
+| [tests/integration/configs](tests/integration/configs/) | YAML workflow and service fixtures |
 
-## Database & Persistence
-
-- Runner definitions managed through the orchestrator API are stored in SQLite. By default, the database file lives at `.ruleloom/orchestrator.db`; override the location with `RULE_LOOM_DATABASE_URL` (e.g., `RULE_LOOM_DATABASE_URL="file:/var/data/ruleloom.db"`).
-- Apply schema changes using Prisma migrations:
-
-```bash
-npx prisma migrate deploy --schema prisma/schema.prisma
-```
-
-- Local development and tests automatically create the database directory if it does not exist. For production/container environments, ensure the target path is writable so orchestrator state survives restarts.
-
-## Testing
-
-```bash
-npm test
-npm run test:unit
-npm run test:workspaces
-npm run test:integration
-```
-
-## Docker Compose (orchestrator + UI)
-
-To build and run the orchestrator (serving the production UI and REST API) inside Docker:
-
-```bash
-./dev.sh
-```
-
-This uses `docker-compose.yml` together with `docker/orchestrator.yaml` (which you can edit to point at your own runner configs). Once started, visit <http://localhost:4100> for the UI and <http://localhost:4100/api/docs> for the API explorer.
-
-## Examples
-
-- JavaScript plugin: `examples/plugins/example-plugin` with `examples/plugin-runner.yml`.
-- TypeScript plugin: `examples/plugins/example-plugin-ts` (build then run with `examples/plugin-runner-ts.yml`).
-
-## Development Notes
-
-- TypeScript project references (see `tsconfig.base.json`) ensure packages build in dependency order (`lib` → `engine` → `core` → `runner` → `orchestrator`).
-- Build outputs live under each package’s `dist/` directory.
-- `package-lock.json` is committed; use `npm ci` in CI and clean environments.
-- Never commit `.env` files. Copy `.env.example` locally and provide production values through secret management.
-- When adding new closure metadata (e.g., functional parameters), update `rule-loom-engine`’s `ClosureDefinition` and the runner schema to keep YAML parsing aligned.
-
-Happy harvesting! 🚜
+See [configuration](docs/CONFIGURATION.md), [architecture](docs/ARCHITECTURE.md),
+the [orchestrator API](docs/openapi.yaml), and the
+[browser simulator](docs/BROWSER_SIMULATOR.md).

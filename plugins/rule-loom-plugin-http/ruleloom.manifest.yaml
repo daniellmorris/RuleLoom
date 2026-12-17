@@ -48,6 +48,10 @@ inputs:
         type: number
         required: false
         description: Port for the standalone HTTP server (defaults to 3000)
+      - name: host
+        type: string
+        required: false
+        description: IPv4 or IPv6 address for the standalone HTTP listener (defaults to 0.0.0.0)
       - name: corsOrigins
         type: string
         required: false

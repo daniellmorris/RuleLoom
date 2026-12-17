@@ -14,7 +14,7 @@ inputs:
         flow: apply-discount
 closures:
   - type: module
-    module: ../modules/custom-closures.js
+    module: ../modules/custom-closures
 flows:
   - name: apply-discount
     steps:

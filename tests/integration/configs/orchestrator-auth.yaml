@@ -1,4 +1,6 @@
 version: 1
+storage:
+  driver: memory
 auth:
   token: test-orchestrator-token
   protectMetrics: true

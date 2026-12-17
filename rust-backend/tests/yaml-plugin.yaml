@@ -1,0 +1,19 @@
+closures:
+  - type: template
+    template: set-state
+    name: save
+    target: output.items
+    merge: true
+  - type: template
+    template: respond
+    name: reply
+    status: 201
+    body:
+      data: "${state.output.items}"
+  - type: flow
+    name: collect
+    steps:
+      - closure: save
+        parameters:
+          value: "${parameters.items}"
+      - closure: reply

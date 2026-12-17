@@ -14,7 +14,7 @@ inputs:
         flow: format-order
 closures:
   - type: module
-    module: ../modules/call-inline-closures.js
+    module: ../modules/call-inline-closures
 flows:
   - name: format-order
     steps:

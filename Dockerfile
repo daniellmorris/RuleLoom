@@ -1,46 +1,44 @@
 # syntax=docker/dockerfile:1
 
-FROM node:20-bullseye-slim AS base
-ENV ROLLUP_SKIP_NODEJS_NATIVE=true \
-    npm_config_ignore_optional=true \
-    RULE_LOOM_DATABASE_URL="file:/app/.ruleloom/orchestrator.db"
+FROM rust:1.100.1-bookworm AS rust-sources
 WORKDIR /app
+COPY rust-backend ./rust-backend
 
-COPY package*.json ./
-COPY packages/rule-loom-core/package*.json packages/rule-loom-core/
-COPY packages/rule-loom-engine/package*.json packages/rule-loom-engine/
-COPY packages/rule-loom-lib/package*.json packages/rule-loom-lib/
-COPY packages/rule-loom-runner/package*.json packages/rule-loom-runner/
-COPY packages/rule-loom-orchestrator/package*.json packages/rule-loom-orchestrator/
-COPY packages/rule-loom-orchestrator-ui/package*.json packages/rule-loom-orchestrator-ui/
+FROM rust-sources AS wasm
+RUN rustup target add wasm32-unknown-unknown \
+  && cargo install wasm-bindgen-cli --version 0.2.130 --locked
+RUN cargo build --locked --manifest-path rust-backend/Cargo.toml --lib --release --target wasm32-unknown-unknown \
+  && wasm-bindgen --target web --out-dir /wasm --out-name ruleloom \
+    rust-backend/target/wasm32-unknown-unknown/release/rule_loom_backend.wasm
 
-RUN npm install --omit=optional
+FROM rust-sources AS backend
+RUN CARGO_BUILD_JOBS=2 cargo build --locked --manifest-path rust-backend/Cargo.toml --release --bin rule-loom-backend
 
-RUN ARCH=$(uname -m) \
-  && if [ "$ARCH" = "x86_64" ]; then npm install --no-save @rollup/rollup-linux-x64-gnu; \
-     elif [ "$ARCH" = "aarch64" ]; then npm install --no-save @rollup/rollup-linux-arm64-gnu; \
-     else echo "Unsupported architecture $ARCH" && exit 1; fi
-
+FROM node:20-bookworm-slim AS build
+WORKDIR /app
+ENV CI=true
 COPY . .
+COPY --from=wasm /wasm /app/packages/rule-loom-editor/generated/wasm
+RUN npm ci
+RUN RULELOOM_PREBUILT_WASM=1 npm run build
 
-RUN mkdir -p .ruleloom
-RUN npx prisma migrate deploy --schema prisma/schema.prisma
-RUN npx prisma generate --schema prisma/schema.prisma
-
-RUN npm run build --workspace rule-loom-orchestrator-ui
-RUN npm run build --workspaces
-RUN npm run build --workspace rule-loom-orchestrator
-
-FROM node:20-bullseye-slim AS runner
-ENV ROLLUP_SKIP_NODEJS_NATIVE=true \
-    npm_config_ignore_optional=true \
-    RULE_LOOM_DATABASE_URL="file:/app/.ruleloom/orchestrator.db"
+FROM debian:bookworm-slim AS runner
 WORKDIR /app
-ENV NODE_ENV=production
-COPY --from=base /app /app
-RUN npm prune --omit=dev
-
-COPY docker/orchestrator.yaml /app/config/orchestrator.yaml
-
+ENV PORT=4100 \
+    RULE_LOOM_STORAGE_DRIVER=file \
+    RULE_LOOM_STORAGE_DIR=/app/workspace \
+    RULELOOM_PLUGIN_CACHE_DIR=/app/workspace/plugin-cache
+RUN apt-get update \
+  && apt-get install -y --no-install-recommends ca-certificates curl \
+  && rm -rf /var/lib/apt/lists/* \
+  && mkdir -p /app/workspace
+COPY --from=backend /app/rust-backend/target/release/rule-loom-backend /usr/local/bin/rule-loom-backend
+COPY --from=build /app/packages/rule-loom-editor/dist /app/packages/rule-loom-editor/dist
+COPY plugins /app/plugins
+COPY docker/orchestrator.yaml docker/runner.yaml /app/config/
 EXPOSE 4100
-CMD ["node", "packages/rule-loom-orchestrator/dist/cli.js", "--config", "/app/config/orchestrator.yaml", "--port", "4100"]
+HEALTHCHECK --interval=15s --timeout=5s --start-period=20s --retries=5 \
+  CMD curl -fsS "http://127.0.0.1:${PORT}/__ruleloom/health" >/dev/null
+
+ENTRYPOINT ["rule-loom-backend"]
+CMD ["orchestrate", "/app/config/orchestrator.yaml"]

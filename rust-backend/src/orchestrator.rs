@@ -7,6 +7,9 @@ use metrics::Metrics;
 mod releases;
 use releases::Release;
 
+mod source_files;
+use source_files::SourceFiles;
+
 mod storage;
 use storage::Store;
 
@@ -39,6 +42,7 @@ struct App {
     mutations: Mutex<()>,
     auth: Option<String>,
     protect_metrics: bool,
+    source_directory: Option<PathBuf>,
     metrics: Arc<Mutex<Metrics>>,
     assets: Assets,
     inputs_started: OnceLock<()>,
@@ -174,6 +178,23 @@ impl Orchestrator {
     pub fn load(path: &Path) -> Result<Self, String> {
         let config = read_yaml(path, &format!("Orchestrator config {}", path.display()))?;
         let base = path.parent().unwrap_or_else(|| Path::new("."));
+        let source_directory = config
+            .pointer("/sourceFiles/directory")
+            .and_then(Value::as_str)
+            .map(|directory| {
+                base.join(directory)
+                    .canonicalize()
+                    .map_err(|error| format!("Source directory: {error}"))
+            })
+            .transpose()?;
+        if source_directory.is_some()
+            && !config
+                .pointer("/auth/token")
+                .and_then(Value::as_str)
+                .is_some_and(|token| !token.trim().is_empty())
+        {
+            return Err("sourceFiles.directory requires an auth.token.".into());
+        }
         let store = Store::configured(&config, base)?;
         let mut restored = Vec::new();
         for stored in store.list()? {
@@ -213,6 +234,7 @@ impl Orchestrator {
                 .pointer("/auth/token")
                 .and_then(Value::as_str)
                 .map(String::from),
+            source_directory,
             protect_metrics: config.pointer("/auth/protectMetrics") != Some(&Value::Bool(false)),
             metrics: Arc::new(Mutex::new(Metrics::default())),
             assets: Assets::discover(path),
@@ -395,7 +417,7 @@ fn api_request(state: &App, method: &Method, path: &str, body: Value) -> Respons
         return Json(Value::Array(
             records
                 .iter()
-                .map(|record| summary(record, false))
+                .map(|record| summary(record, false, state.source_directory.as_deref()))
                 .collect(),
         ))
         .into_response();
@@ -441,7 +463,7 @@ fn api_request(state: &App, method: &Method, path: &str, body: Value) -> Respons
         if let Err(message) = state.store.save(&record) {
             return api_error(500, &message);
         }
-        let result = summary(&record, true);
+        let result = summary(&record, true, state.source_directory.as_deref());
         record.start_background(&state.metrics);
         records.push(Arc::new(record));
         return (StatusCode::CREATED, Json(result)).into_response();
@@ -462,7 +484,7 @@ fn api_request(state: &App, method: &Method, path: &str, body: Value) -> Respons
         return api_error(404, "Runner not found");
     };
     match (method, action) {
-        (&Method::GET, "") => Json(summary(&record, false)).into_response(),
+        (&Method::GET, "") => Json(summary(&record, false, state.source_directory.as_deref())).into_response(),
         (&Method::GET, "releases") => {
             Json(json!({"active": record.active_release().id, "releases": record.history.iter().rev().map(Release::summary).collect::<Vec<_>>()})).into_response()
         }
@@ -471,6 +493,9 @@ fn api_request(state: &App, method: &Method, path: &str, body: Value) -> Respons
                 Ok(plan) => plan,
                 Err(message) => return api_error(400, &message),
             };
+            if let Err(response) = check_source_revision(&state, &config, &body) {
+                return response;
+            }
             let candidate = match prepare_version(id.to_owned(), config, Some(&site), Some(record.created_at.clone()), snapshot) {
                 Ok(candidate) => candidate,
                 Err(error) => return runner_config_error(error),
@@ -496,8 +521,36 @@ fn api_request(state: &App, method: &Method, path: &str, body: Value) -> Respons
             Json(json!({"status": "up", "scheduler": {"jobCount": states.len(), "jobs": states}})).into_response()
         }
         (&Method::GET, "jobs") => Json(scheduler_summary(&record)).into_response(),
+        (&Method::GET | &Method::PUT, "source-files") => {
+            let (Some(directory), Config::Path(path)) = (&state.source_directory, &record.config) else {
+                return api_error(404, "Server source files are unavailable for this runner.");
+            };
+            let source = match SourceFiles::read(path, directory) {
+                Ok(source) => source,
+                Err(message) => return api_error(400, &message),
+            };
+            if method == Method::GET {
+                return Json(source.response()).into_response();
+            }
+            if !source.matches(&body) {
+                return api_error(409, "Runner YAML changed on disk. Reopen the files before saving.");
+            }
+            if let Err(message) = source.save(&body) {
+                return api_error(400, &message);
+            }
+            match SourceFiles::read(path, directory) {
+                Ok(source) => Json(source.response()).into_response(),
+                Err(message) => api_error(500, &message),
+            }
+        }
         (&Method::GET, "config") => match record.config.content() {
-            Ok(content) => Json(json!({"id": id, "source": record.config.source(), "config": content, "revision": revision_for(&record.site, &content)})).into_response(),
+            Ok(content) => {
+                let mut config = json!({"id": id, "source": record.config.source(), "config": content, "revision": revision_for(&record.site, &content)});
+                if state.source_directory.is_some() {
+                    config["liveConfig"] = json!(record.active_release().content);
+                }
+                Json(config).into_response()
+            }
             Err(message) => api_error(500, &message),
         },
         (&Method::DELETE, "") => {
@@ -525,6 +578,9 @@ fn api_request(state: &App, method: &Method, path: &str, body: Value) -> Respons
                 Ok(plan) => plan,
                 Err(message) => return api_error(400, &message),
             };
+            if let Err(response) = check_source_revision(&state, &config, &body) {
+                return response;
+            }
             let mut replacement = match prepare_version(id.to_owned(), config, Some(&site), Some(record.created_at.clone()), snapshot) {
                 Ok(record) => record,
                 Err(error) => return runner_config_error(error),
@@ -547,7 +603,7 @@ fn api_request(state: &App, method: &Method, path: &str, body: Value) -> Respons
                 return runner_config_error(message.into());
             }
             if let Err(message) = state.store.save(&replacement) { return api_error(500, &message); }
-            let result = summary(&replacement, true);
+            let result = summary(&replacement, true, state.source_directory.as_deref());
             if let Some(record) = records.iter_mut().find(|record| record.id == id) {
                 drop(record.stop_background());
                 replacement.start_background(&state.metrics);
@@ -557,6 +613,28 @@ fn api_request(state: &App, method: &Method, path: &str, body: Value) -> Respons
         }
         _ => api_error(404, "Not Found"),
     }
+}
+
+fn check_source_revision(state: &App, config: &Config, body: &Value) -> Result<(), Response> {
+    let Some(revision) = body.get("expectedSourceRevision") else {
+        return Ok(());
+    };
+    let (Some(directory), Config::Path(path), Some(revision)) =
+        (&state.source_directory, config, revision.as_str())
+    else {
+        return Err(api_error(
+            400,
+            "A source revision requires a server YAML path.",
+        ));
+    };
+    let source = SourceFiles::read(path, directory).map_err(|message| api_error(400, &message))?;
+    if source.revision() != revision {
+        return Err(api_error(
+            409,
+            "Server files changed on disk. Reopen them before deploying.",
+        ));
+    }
+    Ok(())
 }
 
 fn prepare(
@@ -575,23 +653,42 @@ fn prepare_version(
     created_at: Option<String>,
     snapshot: Option<&Release>,
 ) -> Result<Record, ConfigError> {
-    let content = match snapshot {
+    let mut content = match snapshot {
         Some(release) => release.content.clone(),
         None => config.content()?,
     };
     let directory = snapshot
         .map(|release| release.directory.clone())
         .unwrap_or_else(|| config.directory().to_path_buf());
-    let parsed = parse_document(
+    let mut parsed = parse_document(
         &content,
         &format!("Runner config {}", config.path().display()),
     )?;
+    let sources = match (&config, snapshot) {
+        (Config::Path(path), None) => crate::project::compose(path, &mut parsed)?,
+        _ => None,
+    };
+    if sources.is_some() {
+        content = serde_saphyr::to_string(&parsed).map_err(|error| error.to_string())?;
+    }
     let (engine, document, pins) = load_release_config(
         parsed,
         &directory,
         &NativePlugins::bundled(),
         snapshot.map(|release| &release.pins),
     )?;
+    if let Some(sources) = sources {
+        crate::runner::validate_project_routes(&document, &sources)?;
+        if document["inputs"].as_array().is_some_and(|inputs| {
+            inputs
+                .iter()
+                .filter(|input| input["type"] == "http")
+                .nth(1)
+                .is_some()
+        }) {
+            return Err("A managed project can mount one HTTP listener. Use standalone mode for separate listeners.".into());
+        }
+    }
     let engine = Arc::new(engine);
     let background = Runner::from_config(engine.clone(), &document, true)?;
     let scheduler = background.scheduler.clone();
@@ -766,7 +863,7 @@ fn scheduler_summary(record: &Record) -> Value {
     json!({"jobs": jobs, "states": scheduler_states(record)})
 }
 
-fn summary(record: &Record, with_revision: bool) -> Value {
+fn summary(record: &Record, with_revision: bool, source_directory: Option<&Path>) -> Value {
     let mut result = json!({
         "id": record.id, "basePath": record.site, "configPath": record.config.path(),
         "configSource": record.config.source(), "createdAt": record.created_at,
@@ -774,6 +871,14 @@ fn summary(record: &Record, with_revision: bool) -> Value {
         "closures": record.document.get("closures").cloned().unwrap_or_else(|| json!([])),
         "routes": routes(&record.document), "scheduler": scheduler_summary(record),
     });
+    if let (Some(directory), Config::Path(path)) = (source_directory, &record.config) {
+        if path
+            .canonicalize()
+            .is_ok_and(|path| path.starts_with(directory))
+        {
+            result["sourceFiles"] = json!(true);
+        }
+    }
     let has_github_plugins = record
         .document
         .get("plugins")

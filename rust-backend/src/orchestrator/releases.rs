@@ -70,7 +70,12 @@ pub(super) fn plan<'a>(
             return Err("This release does not have a verified GitHub commit to restore.".into());
         }
         return Ok((
-            inline_config_at(release.content.clone(), Some(release.directory.clone()))?,
+            match &record.config {
+                Config::Path(path) => Config::Path(path.clone()),
+                Config::Inline { .. } => {
+                    inline_config_at(release.content.clone(), Some(release.directory.clone()))?
+                }
+            },
             release.base_path.clone(),
             Some(release),
         ));

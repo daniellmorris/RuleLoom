@@ -1,10 +1,11 @@
 import React, { useEffect, useId, useRef, useState } from 'react';
 import { useAppStore } from '../../state/appStore';
+import { openRunnerSource, readRunnerSource, useServerSourceStore } from '../../state/serverSourceStore';
 import { useFlowStore } from '../../state/flowStore';
 import {
   managementRequest, runnerPath, ServerAccessRequired, type ReleaseChange, type ReleaseHistory, type ReleasePreview, type Runner,
 } from './api';
-import { releaseDiff } from './releaseDiff';
+import { behaviorDiff, releaseDiff } from './releaseDiff';
 import './operations.css';
 
 type Editor = { kind: 'create' | 'edit'; mode: 'inline' | 'path'; content: string; path: string; mount: string };
@@ -144,20 +145,38 @@ export default function Runners({ choosingRunner, navigate, token, setToken, sel
       if (error instanceof ServerAccessRequired) {
         autoPreviewStarted.current = false;
         askForToken();
-      } else setActionError(error instanceof Error ? error.message : String(error));
+      } else {
+        const source = useServerSourceStore.getState().source;
+        try {
+          if (source?.id === selected && await source.checkConflict(error)) {
+            setActionError('Server files changed on disk. Return to the editor to compare them with your draft.');
+          } else setActionError(error instanceof Error ? error.message : String(error));
+        } catch (comparisonError) {
+          setActionError(String(comparisonError));
+        }
+      }
     } finally {
       setBusy(false);
     }
   }
 
-  const loadConfig = (id: string) => managementRequest<{ config: string }>(runnerPath(id, 'config'), token);
+  const loadConfig = (id: string) => managementRequest<{ config: string; liveConfig?: string }>(runnerPath(id, 'config'), token);
   const preview = async (id: string, change: ReleaseChange) => {
     const result = await managementRequest<ReleasePreview>(runnerPath(id, 'preview'), token, {
       method: 'POST', body: JSON.stringify(change),
     });
     setReview({ runner: id, change, preview: result });
   };
-  const previewDraft = (id: string) => act(() => preview(id, { configContent: useAppStore.getState().toYaml() }));
+  const previewDraft = (id: string) => act(() => {
+    const draft = useAppStore.getState();
+    const yaml = draft.toYaml();
+    const source = useServerSourceStore.getState().source;
+    if (source?.id === id && source.documentRevision === draft.documentRevision) {
+      if (yaml !== source.savedYaml) throw new Error('Save the server files in the editor before deploying them.');
+      return preview(id, { configPath: source.path, expectedSourceRevision: source.revision });
+    }
+    return preview(id, { configContent: yaml });
+  });
 
   useEffect(() => {
     if (!choosingRunner) {
@@ -217,22 +236,28 @@ export default function Runners({ choosingRunner, navigate, token, setToken, sel
       refresh();
     });
   };
-  const openInEditor = (runner: Runner) => {
+  const openInEditor = (runner: Runner, sourceFiles = false) => {
     const draft = useAppStore.getState().app;
-    if (draft !== useAppStore.getInitialState().app && !window.confirm('Replace the current editor document with the deployed YAML?')) return;
+    if (draft !== useAppStore.getInitialState().app && !window.confirm(
+      sourceFiles ? 'Replace the current editor document with the runner’s server files?' : 'Replace the current editor document with the deployed YAML?',
+    )) return;
     void act(async () => {
-      const { config } = await loadConfig(runner.id);
+      const source = sourceFiles ? await readRunnerSource(runner.id, token) : undefined;
+      const live = source ? undefined : await loadConfig(runner.id);
       if (useAppStore.getState().app !== draft) throw new Error('The editor changed while loading. Open the runner again to replace the draft.');
-      useAppStore.getState().loadYaml(config);
+      if (source) openRunnerSource(runner.id, runner.configPath, token, source);
+      else if (live) useAppStore.getState().loadYaml(live.liveConfig ?? live.config);
       const firstFlow = useAppStore.getState().app.flows.findIndex(({ steps }) => steps.length > 0);
       if (firstFlow >= 0) useFlowStore.getState().setActiveFlow(firstFlow);
       navigate('builder');
     });
   };
   const backToEditor = () => {
-    if (runner && useAppStore.getState().app === useAppStore.getInitialState().app) openInEditor(runner);
+    if (runner && useAppStore.getState().app === useAppStore.getInitialState().app) openInEditor(runner, runner.sourceFiles);
     else navigate('builder');
   };
+
+  const changes = React.useMemo(() => review && behaviorDiff(review.preview.before, review.preview.after), [review]);
 
   return (
     <div className={choosingRunner ? undefined : "operations-page"}>
@@ -250,6 +275,20 @@ export default function Runners({ choosingRunner, navigate, token, setToken, sel
           <button className="button secondary" onClick={refresh} disabled={loading || busy || accessRequired}>Refresh runners</button>
           <button className="button" onClick={openCreate} disabled={loading || Boolean(loadError) || busy || accessRequired}>Add runner</button>
         </div>
+        <details className="panel assistant-setup">
+          <summary>Connect an AI assistant</summary>
+          <p>Install the RuleLoom plugin in Codex or Claude Code. Python 3.10 or later is required.</p>
+          <h3>Codex</h3>
+          <pre>{'codex plugin marketplace add daniellmorris/RuleLoom --sparse .agents/plugins\ncodex plugin add ruleloom@ruleloom-plugins'}</pre>
+          <p>Start a new session and paste this prompt.</p>
+          <pre>{`Use $ruleloom-connect to connect to RuleLoom at ${window.location.origin}. Verify the connection and validate runner YAML before upload.`}</pre>
+          <h3>Claude Code</h3>
+          <pre>{'claude plugin marketplace add daniellmorris/RuleLoom\nclaude plugin install ruleloom@ruleloom-plugins'}</pre>
+          <p>Start a new session and paste this prompt.</p>
+          <pre>{`/ruleloom:ruleloom-connect Connect to RuleLoom at ${window.location.origin}. Verify the connection and validate runner YAML before upload.`}</pre>
+          <p>Run the setup command the skill gives you in your terminal. Enter <code>{window.location.origin}</code> and your server access token. Leave the token blank for an unauthenticated local server.</p>
+          <p>Ask the assistant to verify the connection and validate runner YAML before uploading it.</p>
+        </details>
         {loadError && <p role="alert" className="operations-error">{loadError}</p>}
         {accessRequired && !askingForToken && (
           <div className="row operations-actions">
@@ -295,9 +334,10 @@ export default function Runners({ choosingRunner, navigate, token, setToken, sel
                 <p>{activeRelease ? <>Live release <code>{activeRelease.id.slice(0, 12)}</code> · <time dateTime={activeRelease.appliedAt}>{new Date(activeRelease.appliedAt).toLocaleString()}</time></> : 'Live release unavailable.'}</p>
               )}
               <div className="row operations-actions">
-                <button className="button" disabled={busy} onClick={() => void act(() => preview(runner.id, { configContent: useAppStore.getState().toYaml() }))}>Review &amp; deploy</button>
+                <button className="button" disabled={busy} onClick={() => void previewDraft(runner.id)}>Review &amp; deploy</button>
                 <button className="button secondary" aria-expanded={historyOpen} onClick={() => setHistoryOpen(!historyOpen)}>Release history</button>
                 {runner.hasGithubPlugins && <button className="button secondary" disabled={busy} onClick={() => void act(() => preview(runner.id, { basePath: runner.basePath }))}>Refresh GitHub plugins</button>}
+                {runner.sourceFiles && <button className="button secondary" disabled={busy} onClick={() => openInEditor(runner, true)}>Open server files</button>}
                 <button className="button secondary" disabled={busy} onClick={() => openInEditor(runner)}>Open live YAML in editor</button>
               </div>
               {historyOpen && (
@@ -416,8 +456,12 @@ export default function Runners({ choosingRunner, navigate, token, setToken, sel
           <p>Validation passed.</p>
           <p>Runner <strong>{review.runner}</strong> · <code>{review.preview.afterBasePath}</code></p>
           {review.preview.beforeBasePath !== review.preview.afterBasePath && <p>Mount path {review.preview.beforeBasePath} → {review.preview.afterBasePath}</p>}
-          <h3>YAML changes</h3>
-          <pre>{releaseDiff(review.preview.before, review.preview.after) || 'No YAML changes.'}</pre>
+          <h3>Behavior changes</h3>
+          {changes ? <pre>{changes}</pre> : <p>{changes === undefined ? 'Behavior comparison unavailable. See the full YAML diff.' : 'No behavior changes in YAML.'}</p>}
+          <details key={review.preview.candidate}>
+            <summary>Full YAML diff</summary>
+            <pre>{releaseDiff(review.preview.before, review.preview.after) || 'No YAML changes.'}</pre>
+          </details>
           {review.preview.plugins.length > 0 && (
             <div>
               <h3>Resolved GitHub commits</h3>

@@ -2,11 +2,19 @@ use crate::yaml::read_yaml;
 use crate::Object;
 use serde_json::Value;
 use std::collections::{HashMap, HashSet};
-use std::path::{Component, Path};
+use std::path::{Component, Path, PathBuf};
 
 pub(crate) type RouteSources = Vec<Vec<String>>;
 
 pub(crate) fn compose(root: &Path, document: &mut Value) -> Result<Option<RouteSources>, String> {
+    compose_with(root, document, |path, file| read_yaml(path, file))
+}
+
+pub(crate) fn compose_with(
+    root: &Path,
+    document: &mut Value,
+    read: impl Fn(&Path, &str) -> Result<Value, String>,
+) -> Result<Option<RouteSources>, String> {
     let Some(project) = document.as_object_mut() else {
         return Ok(None);
     };
@@ -16,45 +24,9 @@ pub(crate) fn compose(root: &Path, document: &mut Value) -> Result<Option<RouteS
         }
         return Ok(None);
     };
-    let files = files
-        .as_array()
-        .filter(|files| !files.is_empty() && files.len() <= 128)
-        .ok_or("files must list between 1 and 128 project-relative YAML files.")?;
-    let root_path = root.canonicalize().map_err(|error| error.to_string())?;
-    let base = root_path
-        .parent()
-        .ok_or("Project file has no parent directory.")?;
-    let mut seen = HashSet::from([root_path.clone()]);
     let mut documents = Vec::new();
-    for file in files {
-        let file = file.as_str().ok_or("Project paths must be strings.")?;
-        let relative = Path::new(file);
-        if file.is_empty()
-            || file.split('/').any(|part| matches!(part, "" | "." | ".."))
-            || file.contains(['\\', ':'])
-            || !relative
-                .components()
-                .all(|part| matches!(part, Component::Normal(_)))
-            || !matches!(
-                relative.extension().and_then(|ext| ext.to_str()),
-                Some("yaml" | "yml")
-            )
-        {
-            return Err(format!("Invalid project YAML path: {file}"));
-        }
-        let path = base
-            .join(relative)
-            .canonicalize()
-            .map_err(|error| format!("{file}: {error}"))?;
-        if !path.starts_with(base) {
-            return Err(format!(
-                "Project file is outside the project folder: {file}"
-            ));
-        }
-        if !seen.insert(path.clone()) {
-            return Err(format!("Project file appears more than once: {file}"));
-        }
-        let fragment = read_yaml(&path, file)?;
+    for (file, path) in project_paths(root, &files)? {
+        let fragment = read(&path, &file)?;
         let fragment = fragment
             .as_object()
             .ok_or_else(|| format!("{file}: expected a YAML mapping."))?;
@@ -97,8 +69,8 @@ pub(crate) fn compose(root: &Path, document: &mut Value) -> Result<Option<RouteS
     let root_routes = project.shift_remove("httpRoutes");
     add_routes(root_routes, label, &listeners, &mut inputs, &mut sources)?;
     for (file, mut fragment) in documents {
-        flows.extend(take_array(&mut fragment, "flows", file)?);
-        let fragment_closures = take_array(&mut fragment, "closures", file)?;
+        flows.extend(take_array(&mut fragment, "flows", &file)?);
+        let fragment_closures = take_array(&mut fragment, "closures", &file)?;
         if fragment_closures
             .iter()
             .any(|closure| closure.get("type").and_then(Value::as_str) == Some("module"))
@@ -108,16 +80,16 @@ pub(crate) fn compose(root: &Path, document: &mut Value) -> Result<Option<RouteS
             ));
         }
         closures.extend(fragment_closures);
-        let local_inputs = take_array(&mut fragment, "inputs", file)?;
+        let local_inputs = take_array(&mut fragment, "inputs", &file)?;
         sources.extend(
             local_inputs
                 .iter()
-                .map(|input| trigger_sources(input, file)),
+                .map(|input| trigger_sources(input, &file)),
         );
         inputs.extend(local_inputs);
         add_routes(
             fragment.shift_remove("httpRoutes"),
-            file,
+            &file,
             &listeners,
             &mut inputs,
             &mut sources,
@@ -129,6 +101,50 @@ pub(crate) fn compose(root: &Path, document: &mut Value) -> Result<Option<RouteS
         project.insert("closures".into(), Value::Array(closures));
     }
     Ok(Some(sources))
+}
+
+pub(crate) fn project_paths(root: &Path, files: &Value) -> Result<Vec<(String, PathBuf)>, String> {
+    let files = files
+        .as_array()
+        .filter(|files| !files.is_empty() && files.len() <= 128)
+        .ok_or("files must list between 1 and 128 project-relative YAML files.")?;
+    let root_path = root.canonicalize().map_err(|error| error.to_string())?;
+    let base = root_path
+        .parent()
+        .ok_or("Project file has no parent directory.")?;
+    let mut seen = HashSet::from([root_path.clone()]);
+    let mut paths = Vec::new();
+    for file in files {
+        let file = file.as_str().ok_or("Project paths must be strings.")?;
+        let relative = Path::new(file);
+        if file.is_empty()
+            || file.split('/').any(|part| matches!(part, "" | "." | ".."))
+            || file.contains(['\\', ':'])
+            || !relative
+                .components()
+                .all(|part| matches!(part, Component::Normal(_)))
+            || !matches!(
+                relative.extension().and_then(|ext| ext.to_str()),
+                Some("yaml" | "yml")
+            )
+        {
+            return Err(format!("Invalid project YAML path: {file}"));
+        }
+        let path = base
+            .join(relative)
+            .canonicalize()
+            .map_err(|error| format!("{file}: {error}"))?;
+        if !path.starts_with(base) {
+            return Err(format!(
+                "Project file is outside the project folder: {file}"
+            ));
+        }
+        if !seen.insert(path.clone()) {
+            return Err(format!("Project file appears more than once: {file}"));
+        }
+        paths.push((file.to_owned(), path));
+    }
+    Ok(paths)
 }
 
 fn trigger_sources(input: &Value, file: &str) -> Vec<String> {

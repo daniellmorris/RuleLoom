@@ -87,3 +87,8 @@
   max-width: calc(100vw - 32px);
   flex-wrap: wrap;
 }
+
+.assistant-setup pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}

@@ -4,6 +4,7 @@ export type Runner = {
   configPath: string;
   configSource: 'path' | 'inline';
   hasGithubPlugins?: boolean;
+  sourceFiles?: boolean;
   routes: { method: string; path: string; flow: string; inputId?: string }[];
   flows: { name: string }[];
   closures: { name: string; type: string }[];
@@ -16,7 +17,7 @@ export type Runner = {
 export type PluginPin = { repo: string; ref: string; commit: string | null; digest: string };
 export type Release = { id: string; appliedAt: string; basePath: string; plugins: PluginPin[]; replayable: boolean };
 export type ReleaseHistory = { active: string; releases: Release[] };
-export type ReleaseChange = { configContent?: string; configPath?: string; basePath?: string; rollbackTo?: string };
+export type ReleaseChange = { configContent?: string; configPath?: string; basePath?: string; rollbackTo?: string; expectedSourceRevision?: string };
 export type ReleasePreview = {
   active: string;
   candidate: string;
@@ -30,6 +31,12 @@ export type ReleasePreview = {
 
 export function runnerPath(id: string, action?: string): string {
   return `/runners/${encodeURIComponent(id)}${action ? `/${action}` : ''}`;
+}
+
+export class ManagementRequestError extends Error {
+  constructor(message: string, readonly status: number) {
+    super(message);
+  }
 }
 
 export class ServerAccessRequired extends Error {
@@ -58,7 +65,7 @@ export async function managementRequest<T>(
     } catch {
       // A proxy may return plain text.
     }
-    throw new Error(message);
+    throw new ManagementRequestError(message, response.status);
   }
   if (response.status === 204) return undefined as T;
   if (!response.headers.get('content-type')?.includes('application/json')) {

@@ -1,5 +1,6 @@
 import React, { useState } from "react";
 import { useAppStore } from "../state/appStore";
+import { sourceFileTexts, useServerSourceStore } from "../state/serverSourceStore";
 import { useCatalogStore } from "../state/catalogStore";
 import { validateApp } from "../utils/validation";
 import { assembleProject, projectWriter } from '../utils/runnerProject';
@@ -18,10 +19,20 @@ const ImportExport: React.FC<{ registry?: ComponentRegistry }> = ({ registry }) 
   const revision = useAppStore((s) => s.documentRevision);
   const [folder, setFolder] = useState<OpenProject>();
   const [selectedFile, setSelectedFile] = useState('');
+  const [reloadRevision, setReloadRevision] = useState<string>();
   const [busy, setBusy] = useState(false);
   const folderInput = React.useRef<HTMLInputElement | null>(null);
+  const server = useServerSourceStore((state) => state.source);
+  const activeServer = server?.documentRevision === revision ? server : undefined;
   const activeProject = folder?.revision === revision ? folder : undefined;
-  const projectFiles = React.useMemo(() => activeProject?.write(app), [activeProject, app]);
+  const project = activeServer ?? activeProject;
+  const projectFiles = React.useMemo(() => project?.write(app), [project, app]);
+  const hasServerChanges = activeServer && [...(projectFiles ?? [])].some(([file, content]) => activeServer.baseline.get(file) !== content);
+  const disk = activeServer?.conflict && sourceFileTexts(activeServer.conflict);
+  const affectedFiles = disk && projectFiles && [...new Set([...projectFiles.keys(), ...disk.keys()])].filter((file) =>
+    disk.get(file) !== activeServer.diskFiles.get(file) || projectFiles.get(file) !== activeServer.baseline.get(file));
+  const comparisonPath = affectedFiles?.includes(selectedFile) ? selectedFile : affectedFiles?.[0];
+  const selectedPath = projectFiles?.has(selectedFile) ? selectedFile : project?.root ?? '';
   const toYaml = useAppStore((s) => s.toYaml);
   const closuresMeta = useCatalogStore((s) => s.closuresMeta);
   const inputsMeta = useCatalogStore((s) => s.inputsMeta);
@@ -57,7 +68,20 @@ const ImportExport: React.FC<{ registry?: ComponentRegistry }> = ({ registry }) 
   };
 
   const saveProject = async () => {
-    if (!activeProject?.handles || !projectFiles) return;
+    if (!projectFiles) return;
+    if (activeServer) {
+      setBusy(true);
+      try {
+        const count = await activeServer.save(projectFiles, toYaml());
+        setMessage(count ? `Saved ${count} server file${count === 1 ? '' : 's'}` : 'No server changes to save');
+      } catch (error) {
+        setMessage(`Save failed: ${(error as Error).message}`);
+      } finally {
+        setBusy(false);
+      }
+      return;
+    }
+    if (!activeProject?.handles) return;
     const changed = new Map([...projectFiles].filter(([file, content]) => activeProject.baseline.get(file) !== content));
     setBusy(true);
     try {
@@ -72,13 +96,11 @@ const ImportExport: React.FC<{ registry?: ComponentRegistry }> = ({ registry }) 
     }
   };
 
-  const downloadFile = () => {
-    const value = projectFiles?.get(selectedFile);
-    if (value === undefined) return;
+  const downloadYaml = (value: string, path: string) => {
     const url = URL.createObjectURL(new Blob([value], { type: 'application/yaml' }));
     const link = document.createElement('a');
     link.href = url;
-    link.download = selectedFile.split('/').pop()!;
+    link.download = path.split('/').pop()!;
     link.click();
     window.setTimeout(() => URL.revokeObjectURL(url), 1000);
   };
@@ -107,7 +129,7 @@ const ImportExport: React.FC<{ registry?: ComponentRegistry }> = ({ registry }) 
     <div className="panel stack">
       <div className="row" style={{ justifyContent: "space-between" }}>
         <h3 style={{ margin: 0 }}>Import / Export</h3>
-        {message && <span className="badge">{message}</span>}
+        {message && <span role="status" className="badge">{message}</span>}
       </div>
       <div className="row" style={{ flexWrap: 'wrap' }}>
         {canLinkFolder() && (
@@ -136,21 +158,66 @@ const ImportExport: React.FC<{ registry?: ComponentRegistry }> = ({ registry }) 
       </div>
       {projectFiles && (
         <div className="stack">
+          {activeServer && <div className="parameter-help">Server files · {activeServer.id}</div>}
+          {activeServer && <div className="parameter-help" role="status">{hasServerChanges ? 'Unsaved server file changes' : 'Server files saved'} · Deploy to update the live runner</div>}
           <label className="stack">
             Project file
-            <select className="input" aria-label="Project file" value={selectedFile} onChange={(event) => setSelectedFile(event.target.value)}>
+            <select className="input" aria-label="Project file" value={selectedPath} onChange={(event) => setSelectedFile(event.target.value)}>
               {[...projectFiles.keys()].map((file) => <option key={file}>{file}</option>)}
             </select>
           </label>
           <div className="row" style={{ flexWrap: 'wrap' }}>
+            {activeServer && <button className="button" disabled={busy || !hasServerChanges || Boolean(disk)} onClick={() => void saveProject()}>Save server files</button>}
             {activeProject?.handles && <button className="button" disabled={busy} onClick={() => void saveProject()}>Save project files</button>}
-            <button className="button secondary" disabled={busy} onClick={downloadFile}>Download selected file</button>
+            <button className="button secondary" disabled={busy} onClick={() => { const value = projectFiles.get(selectedPath); if (value !== undefined) downloadYaml(value, selectedPath); }}>Download selected file</button>
           </div>
           <details>
             <summary>Preview selected YAML</summary>
-            <textarea className="input" aria-label="Selected project YAML" rows={8} readOnly value={projectFiles.get(selectedFile) ?? ''} />
+            <textarea className="input" aria-label="Selected project YAML" rows={8} readOnly value={projectFiles.get(selectedPath) ?? ''} />
           </details>
         </div>
+      )}
+      {disk && activeServer && (
+        <section className="stack panel" aria-label="Server file conflict">
+          <strong>Server files changed on disk</strong>
+          <p>Your draft is still open. Compare the versions and export your edits before reloading.</p>
+          {comparisonPath && (
+            <>
+              <label className="stack">Compare file
+                <select className="input" aria-label="Compare file" value={comparisonPath} onChange={(event) => setSelectedFile(event.target.value)}>
+                  {affectedFiles?.map((file) => <option key={file}>{file}</option>)}
+                </select>
+              </label>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 140px), 1fr))', gap: 8 }}>
+                <label className="stack">On disk
+                  <textarea className="input" rows={10} readOnly value={disk.get(comparisonPath) ?? '(File missing)'} />
+                </label>
+                <label className="stack">Your draft
+                  <textarea className="input" rows={10} readOnly value={projectFiles?.get(comparisonPath) ?? '(File missing)'} />
+                </label>
+              </div>
+            </>
+          )}
+          <div className="row" style={{ flexWrap: 'wrap' }}>
+            <button className="button" onClick={() => downloadYaml(toYaml(), 'ruleloom-draft.yaml')}>Export draft YAML</button>
+            {reloadRevision === activeServer.conflict?.revision ? (
+              <>
+                <button className="button secondary" onClick={() => {
+                  try {
+                    activeServer.reload();
+                    setReloadRevision(undefined);
+                    setMessage('Reloaded server files');
+                  } catch (error) {
+                    setMessage(`Reload failed: ${(error as Error).message}`);
+                  }
+                }}>Replace draft and reload</button>
+                <button className="button secondary" onClick={() => setReloadRevision(undefined)}>Keep draft</button>
+              </>
+            ) : (
+              <button className="button secondary" onClick={() => setReloadRevision(activeServer.conflict?.revision)}>Reload server files</button>
+            )}
+          </div>
+        </section>
       )}
       <div className="row">
         <button className="button" onClick={doExport}>Export Package</button>

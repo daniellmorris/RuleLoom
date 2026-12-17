@@ -207,8 +207,7 @@ host defaults to `0.0.0.0`. Use a loopback address to keep a listener local.
 Included files can contain `flows`, declarative `closures`, `inputs`, and
 `httpRoutes`. Keep global settings, plugins, secrets, module closures,
 and shared listener definitions in the root. Existing single-file configs
-use the same command. Managed releases still receive a single YAML
-document.
+use the same command. Managed releases store a single YAML snapshot.
 
 In the editor, use **Open project folder** to link a folder with a
 `runner.yaml` or `runner.yml` and its listed YAML files. Edit or simulate
@@ -217,6 +216,35 @@ files back to their original locations. The editor serializes edited YAML
 from the graph, so comments and formatting in rewritten files can change.
 Use **Import project folder** to work without write access and download
 edited files individually.
+
+## Edit YAML on a mounted server volume
+
+Mount the source folder read-write in the management server. Set
+`sourceFiles.directory` to the path **inside the container** and configure an
+`auth.token` in the server configuration.
+
+```yaml
+auth:
+  token: replace-with-your-server-access-token
+sourceFiles:
+  directory: /configs
+runners:
+  - name: home
+    config: /configs/runner.yaml
+    basePath: /home
+```
+
+In **Runners**, select the runner and choose **Open server files**. Edit in
+the canvas and click **Save server files** in **Import / Export**. RuleLoom
+writes changed files in place. If the source changes on disk after you open
+or save it, reopen the server files before saving or deploying. The source files can include the project root and
+the relative YAML files it lists. Change the file list on the server.
+
+Saving updates the source volume. **Deploy → Apply release** makes the
+saved configuration live. Rollback restores a deployed snapshot while
+retaining the current source files. For a managed multi-file project, use
+one HTTP listener for the mounted runner. Run the project in standalone mode
+to keep multiple HTTP listeners on separate sockets.
 
 ## `type: http`
 

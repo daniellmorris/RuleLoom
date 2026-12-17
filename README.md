@@ -33,6 +33,51 @@ The editor asks for a server access token when the server requires one.
 For a standalone installation, use `rule-loom-backend serve runner.yaml`
 to start the runner’s own inputs. It does not require the management UI.
 
+## Connect an AI assistant
+
+Open **Runners → Connect an AI assistant** for the setup guide. The plugin
+marketplace is hosted in the RuleLoom GitHub repository. The clients fetch
+the plugin automatically.
+
+**Codex**
+
+```sh
+codex plugin marketplace add daniellmorris/RuleLoom --sparse .agents/plugins
+codex plugin add ruleloom@ruleloom-plugins
+```
+
+**Claude Code**
+
+```sh
+claude plugin marketplace add daniellmorris/RuleLoom
+claude plugin install ruleloom@ruleloom-plugins
+```
+
+Start a new session and ask Codex to use **$ruleloom-connect**, or run
+`/ruleloom:ruleloom-connect` in Claude Code. The skill shows the command for
+the installed connection helper. Run it in your terminal and enter the
+orchestrator URL and the access token used by **Runners**. The helper verifies
+the server and saves the connection privately. Python 3.10 or later is required.
+
+Ask the assistant to **validate runner YAML** before uploading it. Fix reported
+issues and validate again before proceeding.
+
+### Test the plugin before publishing
+
+Use your checkout path in place of `/path/to/RuleLoom` and an isolated client
+configuration when checking an unpublished build.
+
+1. Run `claude plugin validate /path/to/RuleLoom` and
+   `claude plugin validate /path/to/RuleLoom/.agents/plugins/ruleloom`.
+2. Add the checkout as a local marketplace with
+   `codex plugin marketplace add /path/to/RuleLoom` and
+   `claude plugin marketplace add /path/to/RuleLoom`. Install the plugin from
+   that marketplace with the client install commands above.
+3. In a fresh session, verify the installed setup skill and the
+   `connection_status` and `validate_runner_yaml` tools. Use a test
+   orchestrator to check missing credentials, a valid connection, and both
+   valid and invalid YAML before publishing the marketplace update.
+
 ## Local development
 
 Run the Rust orchestrator on port 4100:

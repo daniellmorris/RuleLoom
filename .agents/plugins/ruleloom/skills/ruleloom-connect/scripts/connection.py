@@ -109,7 +109,7 @@ def dispatch(method, params):
         return {
             "protocolVersion": version if isinstance(version, str) and version in {"2024-11-05", "2025-03-26", "2025-06-18", "2025-11-25"} else "2025-11-25",
             "capabilities": {"tools": {}},
-            "serverInfo": {"name": "ruleloom", "version": "0.1.0"},
+            "serverInfo": {"name": "ruleloom", "version": "0.1.1"},
         }
     if method == "ping":
         return {}

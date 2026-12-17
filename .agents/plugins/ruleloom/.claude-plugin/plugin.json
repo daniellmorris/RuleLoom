@@ -1,0 +1,8 @@
+{
+  "name": "ruleloom",
+  "version": "0.1.0",
+  "description": "Connect to RuleLoom and validate runner YAML before deploying.",
+  "author": {
+    "name": "RuleLoom"
+  }
+}

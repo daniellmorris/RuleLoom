@@ -1,0 +1,9 @@
+{
+  "mcpServers": {
+    "ruleloom": {
+      "type": "stdio",
+      "command": "python3",
+      "args": ["${CLAUDE_PLUGIN_ROOT}/skills/ruleloom-connect/scripts/connection.py", "serve"]
+    }
+  }
+}

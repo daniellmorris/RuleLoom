@@ -1,0 +1,11 @@
+{
+  "name": "ruleloom",
+  "version": "0.1.0",
+  "description": "Connect to RuleLoom and validate runner YAML before deploying.",
+  "skills": "./skills/",
+  "mcpServers": "./mcp.json",
+  "onboardingSkill": "./skills/ruleloom-connect/SKILL.md",
+  "author": {
+    "name": "RuleLoom"
+  }
+}

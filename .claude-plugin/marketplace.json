@@ -1,0 +1,14 @@
+{
+  "name": "ruleloom-plugins",
+  "owner": {
+    "name": "RuleLoom"
+  },
+  "plugins": [
+    {
+      "name": "ruleloom",
+      "source": "./.agents/plugins/ruleloom",
+      "description": "Connect to RuleLoom and validate runner YAML before deploying."
+    }
+  ],
+  "description": "RuleLoom tools for connecting to an orchestrator and validating runner YAML."
+}

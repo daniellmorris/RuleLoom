@@ -85,16 +85,21 @@ def cloudflare_sign_in(url):
     if urlsplit(url).scheme != "https":
         raise ValueError("Cloudflare Access requires an HTTPS URL.")
     try:
+        subprocess.run(
+            ["cloudflared", "access", "login", "--quiet", url],
+            timeout=300, check=True,
+        )
         result = subprocess.run(
             ["cloudflared", "access", "token", f"--app={url}"],
-            stdout=subprocess.PIPE, text=True, timeout=300, check=True,
+            stdout=subprocess.PIPE, text=True, timeout=20, check=True,
         )
     except FileNotFoundError as error:
         raise ValueError("Install cloudflared to sign in through Cloudflare Access.") from error
     except (subprocess.CalledProcessError, subprocess.TimeoutExpired) as error:
         raise ValueError("Cloudflare Access sign-in did not complete.") from error
     token = result.stdout.strip()
-    if token.count(".") != 2 or any(not (part and all(c.isascii() and (c.isalnum() or c in "-_") for c in part)) for part in token.split(".")):
+    parts = token.split(".")
+    if len(parts) != 3 or any(not part or not all(c.isascii() and (c.isalnum() or c in "-_") for c in part) for part in parts):
         raise ValueError("Cloudflare Access did not issue a session.")
     return token
 

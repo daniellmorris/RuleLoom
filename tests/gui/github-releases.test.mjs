@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { githubCommits, githubPlugin, startGithubFixture } from '../integration/helpers/github-fixture.mjs';
-import { createRunner, importYaml, openChrome, startRunner } from './helpers.mjs';
+import { adminEnvironment, createRunner, importYaml, openChrome, signInAdmin, startRunner } from './helpers.mjs';
 
 function githubYaml(plugin) {
   return JSON.stringify({
@@ -47,14 +47,14 @@ test('deploys from the editor, checks target health, and rolls back across resta
   const directory = await mkdtemp(join(tmpdir(), 'ruleloom-gui-releases-'));
   const config = join(directory, 'orchestrator.yaml');
   const storage = join(directory, 'workspace');
-  const env = { ...fixture.env, RULE_LOOM_STORAGE_DRIVER: 'file', RULE_LOOM_STORAGE_DIR: storage };
+  const password = 'gui-management-test-password';
+  const env = { ...fixture.env, ...adminEnvironment(password), RULE_LOOM_STORAGE_DRIVER: 'file', RULE_LOOM_STORAGE_DIR: storage };
   let runner;
   t.after(async () => {
     await runner?.stop();
     await rm(directory, { recursive: true, force: true });
   });
-  const token = 'gui-management-test-token';
-  await writeFile(config, JSON.stringify({ auth: { token }, storage: { driver: 'file', directory: storage } }));
+  await writeFile(config, JSON.stringify({ storage: { driver: 'file', directory: storage } }));
   const start = () => startRunner(t, { config, env });
   runner = await start();
 
@@ -66,25 +66,11 @@ test('deploys from the editor, checks target health, and rolls back across resta
     assert.deepEqual(await response.json(), { version });
   }
 
-  const connect = async ({ tryWrongToken = false } = {}) => {
-    const dialog = page.getByRole('dialog', { name: 'Server access token' });
-    await dialog.waitFor();
-    const field = dialog.getByLabel('Server access token');
-    const submit = dialog.getByRole('button', { name: 'Continue' });
-    if (tryWrongToken) {
-      await field.fill('rejected-token');
-      await submit.click();
-      await dialog.getByRole('alert').filter({ hasText: 'The server rejected that token.' }).waitFor();
-    }
-    await field.fill(token);
-    await submit.click();
-    await dialog.waitFor({ state: 'hidden' });
-  };
   const yaml = githubYaml(githubPlugin);
   await page.goto(runner.origin);
   assert.equal(await page.title(), 'RuleLoom Editor');
+  await signInAdmin(page, password);
   await page.getByRole('button', { name: 'Runners', exact: true }).click();
-  await connect({ tryWrongToken: true });
   await page.getByText('No runners configured yet.', { exact: true }).waitFor();
   await createRunner(page, yaml, '/qa');
   await expectVersion('first');
@@ -133,7 +119,6 @@ test('deploys from the editor, checks target health, and rolls back across resta
   await page.goto(runner.origin + '/admin/');
   assert.equal(await page.title(), 'RuleLoom Editor');
   await page.getByRole('heading', { name: 'Runners', exact: true }).waitFor();
-  await connect();
   await page.getByRole('region', { name: 'Runner details' }).waitFor();
   await page.getByRole('button', { name: 'Editor', exact: true }).click();
   await page.locator('[data-canvas]').getByText('catalog-greeting', { exact: true }).waitFor();
@@ -151,7 +136,7 @@ test('deploys from the editor, checks target health, and rolls back across resta
   assert.deepEqual(errors, []);
 });
 
-test('deploys to the chosen runner without asking for a token on an open server', { timeout: 60_000 }, async (t) => {
+test('deploys to the chosen runner without asking for sign-in on an open server', { timeout: 60_000 }, async (t) => {
   const { origin } = await startRunner(t);
   const { page, errors } = await openChrome(t);
   const yaml = (body) => JSON.stringify({
@@ -171,7 +156,7 @@ test('deploys to the chosen runner without asking for a token on an open server'
   await page.getByRole('button', { name: 'Deploy', exact: true }).click();
   const chooser = page.getByRole('dialog', { name: 'Choose a runner' });
   await chooser.getByLabel('Runner', { exact: true }).selectOption('second');
-  assert.equal(await page.getByRole('dialog', { name: 'Server access token' }).count(), 0);
+  assert.equal(await page.getByRole('heading', { name: 'Sign in to RuleLoom' }).count(), 0);
   await chooser.getByRole('button', { name: 'Preview deployment' }).click();
   const review = page.getByRole('dialog', { name: 'Review runner release' });
   await review.getByText('/second', { exact: true }).waitFor();
@@ -179,6 +164,6 @@ test('deploys to the chosen runner without asking for a token on an open server'
   await page.getByRole('status').filter({ hasText: 'Release applied to second' }).waitFor();
   assert.deepEqual(await (await page.request.get(origin + '/first/version')).json(), { version: 'first' });
   assert.deepEqual(await (await page.request.get(origin + '/second/version')).json(), { version: 'updated' });
-  assert.equal(await page.getByRole('dialog', { name: 'Server access token' }).count(), 0);
+  assert.equal(await page.getByRole('heading', { name: 'Sign in to RuleLoom' }).count(), 0);
   assert.deepEqual(errors, []);
 });

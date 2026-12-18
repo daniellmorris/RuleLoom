@@ -33,23 +33,15 @@ function Dialog({ title, busy, close, children }: {
   );
 }
 
-export default function Runners({ choosingRunner, navigate, token, setToken, selected, setSelected, onDeployed, onSignedOut }: {
+export default function Runners({ choosingRunner, navigate, selected, setSelected, onDeployed, onSignedOut }: {
   choosingRunner: boolean;
   navigate: (view: 'runners' | 'builder') => void;
-  token: string;
-  setToken: (token: string) => void;
   selected: string;
   onDeployed: (runner: string) => void;
   onSignedOut: () => void;
   setSelected: React.Dispatch<React.SetStateAction<string>>;
 }) {
-  const [tokenDraft, setTokenDraft] = useState('');
-  const [adminLogin, setAdminLogin] = useState(false);
   const [signedIn, setSignedIn] = useState(false);
-  const [username, setUsername] = useState('');
-  const [askingForToken, setAskingForToken] = useState(false);
-  const [accessRequired, setAccessRequired] = useState(false);
-  const [accessError, setAccessError] = useState('');
   const [runners, setRunners] = useState<Runner[]>([]);
   const [history, setHistory] = useState<ReleaseHistory>();
   const [health, setHealth] = useState<Health>();
@@ -69,21 +61,11 @@ export default function Runners({ choosingRunner, navigate, token, setToken, sel
   const activeRelease = history?.releases.find((release) => release.id === history.active);
   const refresh = () => setRequestVersion((version) => version + 1);
 
-  const askForToken = React.useCallback((error?: ServerAccessRequired) => {
-    if (error) {
-      setAdminLogin(error.admin);
-      setSignedIn(false);
-    }
-    setAccessRequired(true);
-    setAskingForToken(true);
-  }, []);
-
   useEffect(() => {
     const controller = new AbortController();
-    managementRequest<{ admin: boolean; signedIn: boolean }>('/auth/session', '', { signal: controller.signal })
+    managementRequest<{ admin: boolean; signedIn: boolean }>('/auth/session', { signal: controller.signal })
       .then((session) => {
         if (controller.signal.aborted) return;
-        setAdminLogin(session.admin);
         setSignedIn(session.signedIn);
       })
       .catch(() => { /* Older servers advertise authentication on protected requests. */ });
@@ -94,22 +76,21 @@ export default function Runners({ choosingRunner, navigate, token, setToken, sel
     const controller = new AbortController();
     setLoading(true);
     setLoadError('');
-    managementRequest<Runner[]>('/runners', token, { signal: controller.signal })
+    managementRequest<Runner[]>('/runners', { signal: controller.signal })
       .then((runners) => {
         if (controller.signal.aborted) return;
-        setAccessRequired(false);
         setRunners(runners);
         setSelected((current) => runners.some(({ id }) => id === current) ? current : runners[0]?.id ?? '');
       })
       .catch((error: Error) => {
         if (controller.signal.aborted) return;
-        if (error instanceof ServerAccessRequired) askForToken(error);
+        if (error instanceof ServerAccessRequired) onSignedOut();
         else setLoadError(error.message);
         setRunners([]);
       })
       .finally(() => { if (!controller.signal.aborted) setLoading(false); });
     return () => controller.abort();
-  }, [token, requestVersion, setSelected, askForToken]);
+  }, [requestVersion, setSelected, onSignedOut]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -120,52 +101,19 @@ export default function Runners({ choosingRunner, navigate, token, setToken, sel
     if (!runner) return;
     const fail = (report: (message: string) => void) => (error: Error) => {
       if (controller.signal.aborted) return;
-      if (error instanceof ServerAccessRequired) askForToken(error);
+      if (error instanceof ServerAccessRequired) onSignedOut();
       else report(error.message);
     };
-    managementRequest<Health>(runnerPath(runner.id, 'health'), token, { signal: controller.signal })
+    managementRequest<Health>(runnerPath(runner.id, 'health'), { signal: controller.signal })
       .then((result) => { if (!controller.signal.aborted) setHealth(result); }).catch(fail(setHealthError));
-    managementRequest<ReleaseHistory>(runnerPath(runner.id, 'releases'), token, { signal: controller.signal })
+    managementRequest<ReleaseHistory>(runnerPath(runner.id, 'releases'), { signal: controller.signal })
       .then((result) => { if (!controller.signal.aborted) setHistory(result); }).catch(fail(setHistoryError));
     return () => controller.abort();
-  }, [runner, token, requestVersion, askForToken]);
-
-  const closeTokenPrompt = () => {
-    setAskingForToken(false);
-    setTokenDraft('');
-    setAccessError('');
-  };
-
-  async function connect() {
-    if (busy) return;
-    setBusy(true);
-    setAccessError('');
-    try {
-      if (adminLogin) {
-        await managementRequest('/auth/login', '', {
-          method: 'POST',
-          body: JSON.stringify({ username, password: tokenDraft }),
-        });
-        setToken('');
-        setSignedIn(true);
-      } else {
-        const credential = tokenDraft.trim();
-        await managementRequest<Runner[]>('/runners', credential);
-        setToken(credential);
-      }
-      setAccessRequired(false);
-      closeTokenPrompt();
-      refresh();
-    } catch (error) {
-      setAccessError(error instanceof ServerAccessRequired ? (adminLogin ? 'Invalid username or password.' : 'The server rejected that token.') : String(error));
-    } finally {
-      setBusy(false);
-    }
-  }
+  }, [runner, requestVersion, onSignedOut]);
 
   async function signOut() {
     await act(async () => {
-      await managementRequest('/auth/logout', '', { method: 'POST' });
+      await managementRequest('/auth/logout', { method: 'POST' });
       onSignedOut();
     });
   }
@@ -180,7 +128,7 @@ export default function Runners({ choosingRunner, navigate, token, setToken, sel
     } catch (error) {
       if (error instanceof ServerAccessRequired) {
         autoPreviewStarted.current = false;
-        askForToken(error);
+        onSignedOut();
       } else {
         const source = useServerSourceStore.getState().source;
         try {
@@ -196,9 +144,9 @@ export default function Runners({ choosingRunner, navigate, token, setToken, sel
     }
   }
 
-  const loadConfig = (id: string) => managementRequest<{ config: string; liveConfig?: string }>(runnerPath(id, 'config'), token);
+  const loadConfig = (id: string) => managementRequest<{ config: string; liveConfig?: string }>(runnerPath(id, 'config'));
   const preview = async (id: string, change: ReleaseChange) => {
-    const result = await managementRequest<ReleasePreview>(runnerPath(id, 'preview'), token, {
+    const result = await managementRequest<ReleasePreview>(runnerPath(id, 'preview'), {
       method: 'POST', body: JSON.stringify(change),
     });
     setReview({ runner: id, change, preview: result });
@@ -219,7 +167,7 @@ export default function Runners({ choosingRunner, navigate, token, setToken, sel
       autoPreviewStarted.current = false;
       return;
     }
-    if (loading || loadError || accessRequired || busy || editor || review || runners.length !== 1 || autoPreviewStarted.current) return;
+    if (loading || loadError || busy || editor || review || runners.length !== 1 || autoPreviewStarted.current) return;
     autoPreviewStarted.current = true;
     void previewDraft(runners[0].id);
   });
@@ -244,7 +192,7 @@ export default function Runners({ choosingRunner, navigate, token, setToken, sel
       await preview(selected, change);
       return;
     }
-    const created = await managementRequest<Runner>('/runners', token, { method: 'POST', body: JSON.stringify(change) });
+    const created = await managementRequest<Runner>('/runners', { method: 'POST', body: JSON.stringify(change) });
     setRunners((current) => [...current.filter(({ id }) => id !== created.id), created]);
     setSelected(created.id);
     setEditor(undefined);
@@ -252,7 +200,7 @@ export default function Runners({ choosingRunner, navigate, token, setToken, sel
     refresh();
   });
   const apply = (proposal: Review) => act(async () => {
-    const updated = await managementRequest<Runner>(runnerPath(proposal.runner), token, {
+    const updated = await managementRequest<Runner>(runnerPath(proposal.runner), {
       method: 'PUT',
       body: JSON.stringify({ ...proposal.change, expectedRelease: proposal.preview.active, candidate: proposal.preview.candidate }),
     });
@@ -266,7 +214,7 @@ export default function Runners({ choosingRunner, navigate, token, setToken, sel
   const remove = (runner: Runner) => {
     if (!window.confirm(`Remove runner "${runner.id}" and stop its managed flows?`)) return;
     void act(async () => {
-      await managementRequest<void>(runnerPath(runner.id), token, { method: 'DELETE' });
+      await managementRequest<void>(runnerPath(runner.id), { method: 'DELETE' });
       setSelected('');
       setNotice('Runner removed');
       refresh();
@@ -278,10 +226,10 @@ export default function Runners({ choosingRunner, navigate, token, setToken, sel
       sourceFiles ? 'Replace the current editor document with the runner’s server files?' : 'Replace the current editor document with the deployed YAML?',
     )) return;
     void act(async () => {
-      const source = sourceFiles ? await readRunnerSource(runner.id, token) : undefined;
+      const source = sourceFiles ? await readRunnerSource(runner.id) : undefined;
       const live = source ? undefined : await loadConfig(runner.id);
       if (useAppStore.getState().app !== draft) throw new Error('The editor changed while loading. Open the runner again to replace the draft.');
-      if (source) openRunnerSource(runner.id, runner.configPath, token, source);
+      if (source) openRunnerSource(runner.id, runner.configPath, source);
       else if (live) useAppStore.getState().loadYaml(live.liveConfig ?? live.config);
       const firstFlow = useAppStore.getState().app.flows.findIndex(({ steps }) => steps.length > 0);
       if (firstFlow >= 0) useFlowStore.getState().setActiveFlow(firstFlow);
@@ -309,8 +257,8 @@ export default function Runners({ choosingRunner, navigate, token, setToken, sel
         <div className="row operations-actions">
           <h1>Runners</h1>
           {signedIn && <button className="button secondary" disabled={busy} onClick={() => void signOut()}>Sign out</button>}
-          <button className="button secondary" onClick={refresh} disabled={loading || busy || accessRequired}>Refresh runners</button>
-          <button className="button" onClick={openCreate} disabled={loading || Boolean(loadError) || busy || accessRequired}>Add runner</button>
+          <button className="button secondary" onClick={refresh} disabled={loading || busy}>Refresh runners</button>
+          <button className="button" onClick={openCreate} disabled={loading || Boolean(loadError) || busy}>Add runner</button>
         </div>
         <details className="panel assistant-setup">
           <summary>Connect an AI assistant</summary>
@@ -323,21 +271,15 @@ export default function Runners({ choosingRunner, navigate, token, setToken, sel
           <pre>{'claude plugin marketplace add daniellmorris/RuleLoom\nclaude plugin install ruleloom@ruleloom-plugins'}</pre>
           <p>Start a new session and paste this prompt.</p>
           <pre>{`/ruleloom:ruleloom-connect Connect to RuleLoom at ${window.location.origin}. Verify the connection and validate runner YAML before upload.`}</pre>
-          <p>Run the setup command the skill gives you in your terminal. Enter <code>{window.location.origin}</code> and the server access token configured for API clients. Use a token from the server administrator. Leave the token blank for an unauthenticated local server.</p>
+          <p>Run the setup command the skill gives you in your terminal. Enter <code>{window.location.origin}</code> and your RuleLoom admin username and password. The skill saves an expiring session.</p>
           <p>Ask the assistant to verify the connection and validate runner YAML before uploading it.</p>
         </details>
         {loadError && <p role="alert" className="operations-error">{loadError}</p>}
-        {accessRequired && !askingForToken && (
-          <div className="row operations-actions">
-            <p>{adminLogin ? 'Sign in to manage runners.' : 'This server requires an access token.'}</p>
-            <button className="button secondary" onClick={() => askForToken()}>{adminLogin ? 'Sign in' : 'Enter server access token'}</button>
-          </div>
-        )}
         {actionError && !editor && !review && !choosingRunner && <p role="alert" className="operations-error">{actionError}</p>}
         {notice && <p role="status">{notice}</p>}
         {loading && !runners.length && <p role="status">Loading runners…</p>}
-        {!loading && !loadError && !accessRequired && !runners.length && <p>No runners configured yet.</p>}
-        {runner && !accessRequired && (
+        {!loading && !loadError && !runners.length && <p>No runners configured yet.</p>}
+        {runner && (
           <div className="operations-grid">
             <aside className="panel">
               <h2>Runner list</h2>
@@ -422,30 +364,13 @@ export default function Runners({ choosingRunner, navigate, token, setToken, sel
         )}
       </main>
       </>}
-      {askingForToken && (
-        <Dialog title={adminLogin ? "Admin sign-in" : "Server access token"} busy={busy} close={() => { closeTokenPrompt(); if (choosingRunner) navigate('builder'); }}>
-          <form className="stack" onSubmit={(event) => { event.preventDefault(); void connect(); }}>
-            {adminLogin ? <label>Username<input className="input" autoComplete="username" value={username}
-              onChange={(event) => setUsername(event.target.value)} required /></label>
-              : <p>This RuleLoom server requires a token to manage runners.</p>}
-            <label>{adminLogin ? 'Password' : 'Server access token'}<input className="input" type="password"
-              autoComplete={adminLogin ? 'current-password' : 'off'} value={tokenDraft}
-              onChange={(event) => setTokenDraft(event.target.value)} required /></label>
-            {accessError && <p role="alert" className="operations-error">{accessError}</p>}
-            <div className="row operations-actions">
-              <button className="button secondary" type="button" disabled={busy} onClick={() => { closeTokenPrompt(); if (choosingRunner) navigate('builder'); }}>Cancel</button>
-              <button className="button" type="submit" disabled={busy || !tokenDraft || (adminLogin ? !username.trim() : !tokenDraft.trim())}>{adminLogin ? 'Sign in' : 'Continue'}</button>
-            </div>
-          </form>
-        </Dialog>
-      )}
-      {choosingRunner && !askingForToken && !accessRequired && !editor && !review && (loading || (runners.length === 1 && busy) || loadError) && (
+      {choosingRunner && !editor && !review && (loading || (runners.length === 1 && busy) || loadError) && (
         <Dialog title="Deploy editor draft" busy={false} close={() => navigate('builder')}>
           {loadError ? <p role="alert">{loadError}</p> : <p role="status">Preparing deployment preview…</p>}
           <button className="button secondary" onClick={() => navigate('builder')}>Back to editor</button>
         </Dialog>
       )}
-      {choosingRunner && !loading && !loadError && !accessRequired && !editor && !review
+      {choosingRunner && !loading && !loadError && !editor && !review
         && (runners.length !== 1 || (!busy && actionError)) && (
         <Dialog title={runners.length === 1 ? "Deployment preview" : "Choose a runner"} busy={busy} close={() => navigate('builder')}>
           <form className="stack" onSubmit={(event) => {
@@ -468,7 +393,7 @@ export default function Runners({ choosingRunner, navigate, token, setToken, sel
           </form>
         </Dialog>
       )}
-      {editor && !review && !accessRequired && (
+      {editor && !review && (
         <Dialog title={editor.kind === 'create' ? 'Add runner' : 'Edit runner configuration'} busy={busy} close={() => setEditor(undefined)}>
           <form className="stack" onSubmit={(event) => { event.preventDefault(); void submitEditor(editor); }}>
             {actionError && <p role="alert" className="operations-error">{actionError}</p>}
@@ -491,7 +416,7 @@ export default function Runners({ choosingRunner, navigate, token, setToken, sel
           </form>
         </Dialog>
       )}
-      {review && !accessRequired && (
+      {review && (
         <Dialog title="Review runner release" busy={busy} close={closeReview}>
           <p>Validation passed.</p>
           <p>Runner <strong>{review.runner}</strong> · <code>{review.preview.afterBasePath}</code></p>

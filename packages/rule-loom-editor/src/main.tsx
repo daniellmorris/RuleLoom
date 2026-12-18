@@ -33,7 +33,6 @@ const Host: React.FC<{ onSignedOut: () => void }> = ({ onSignedOut }) => {
   const [loadingPlugins, setLoadingPlugins] = useState(false);
   const [pluginErrors, setPluginErrors] = useState<string[]>([]);
   const [workspace, setWorkspace] = useState(readWorkspace);
-  const [managementToken, setManagementToken] = useState('');
   const [selectedRunner, setSelectedRunner] = useState('');
   const [deploymentNotice, setDeploymentNotice] = useState('');
   const navigate = useCallback((next: Workspace) => {
@@ -116,7 +115,7 @@ const Host: React.FC<{ onSignedOut: () => void }> = ({ onSignedOut }) => {
       )}
       {workspace !== 'builder' && (
         <Runners
-          choosingRunner={workspace === 'deploy'} navigate={navigate} token={managementToken} setToken={setManagementToken}
+          choosingRunner={workspace === 'deploy'} navigate={navigate}
           selected={selectedRunner} setSelected={setSelectedRunner}
           onSignedOut={onSignedOut}
           onDeployed={(runner) => {

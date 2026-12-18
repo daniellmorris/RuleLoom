@@ -237,19 +237,22 @@ the signed JWT on protected requests and keeps it in an HttpOnly cookie
 that expires after eight hours. Changing the signing secret invalidates
 all existing sessions.
 
-If `auth.token` is configured, API clients such as the MCP plugin can
-continue using it as a bearer token. The admin password is for browser
-sign-in. Mounted workflow endpoints keep their own authentication settings.
+Codex and Claude Code use the same admin credentials. The RuleLoom connection
+helper prompts for them in a terminal and saves only the expiring session
+in a private local file. Rerun setup after it expires. If the hostname is
+protected by Cloudflare Access, install `cloudflared` and run the helper with
+`configure --cloudflare-access` to sign in through that gateway first. Remove the former
+`auth.token` setting when migrating. A server with an old token setting
+and no replacement admin login refuses to start. Mounted workflow endpoints
+keep their own authentication settings.
 
 ## Edit YAML on a mounted server volume
 
 Mount the source folder read-write in the management server. Set
 `sourceFiles.directory` to the path **inside the container** and enable
-admin sign-in or configure an `auth.token` in the server configuration.
+admin sign-in.
 
 ```yaml
-auth:
-  token: replace-with-your-server-access-token
 sourceFiles:
   directory: /configs
 runners:

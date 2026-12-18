@@ -28,7 +28,7 @@ the example runner endpoint outside local development.
 3. Use **Release history** on the runner to preview a rollback and restore
    a prior revision.
 
-The editor asks for a server access token when the server requires one.
+The editor prompts for [admin sign-in](docs/CONFIGURATION.md#admin-sign-in) when enabled.
 
 For a standalone installation, use `rule-loom-backend serve runner.yaml`
 to start the runner’s own inputs. It does not require the management UI.
@@ -56,8 +56,8 @@ claude plugin install ruleloom@ruleloom-plugins
 Start a new session and ask Codex to use **$ruleloom-connect**, or run
 `/ruleloom:ruleloom-connect` in Claude Code. The skill shows the command for
 the installed connection helper. Run it in your terminal and enter the
-orchestrator URL and the access token used by **Runners**. The helper verifies
-the server and saves the connection privately. Python 3.10 or later is required.
+orchestrator URL and your RuleLoom admin username and password. The helper
+verifies the server and saves only the expiring session privately. Python 3.10 or later is required.
 
 Ask the assistant to **validate runner YAML** before uploading it. Fix reported
 issues and validate again before proceeding.

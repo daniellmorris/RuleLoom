@@ -23,15 +23,15 @@ type Source = {
 
 export const useServerSourceStore = create<{ source?: Source }>(() => ({}));
 
-export function readRunnerSource(id: string, token: string): Promise<SourceResponse> {
-  return managementRequest(runnerPath(id, 'source-files'), token);
+export function readRunnerSource(id: string): Promise<SourceResponse> {
+  return managementRequest(runnerPath(id, 'source-files'));
 }
 
 export function sourceFileTexts(response: SourceResponse): Map<string, string> {
   return new Map(Object.entries(response.files).map(([name, text]) => [name || response.root, text]));
 }
 
-export function openRunnerSource(id: string, path: string, token: string, response: SourceResponse): void {
+export function openRunnerSource(id: string, path: string, response: SourceResponse): void {
   const texts = sourceFileTexts(response);
   const rootText = response.files[''];
   const header = load(rootText) as { files?: unknown };
@@ -47,7 +47,7 @@ export function openRunnerSource(id: string, path: string, token: string, respon
       if (!(error instanceof ManagementRequestError) || error.status !== 409) return false;
       const active = useServerSourceStore.getState().source;
       if (!active || active.documentRevision !== useAppStore.getState().documentRevision) return false;
-      const latest = await readRunnerSource(id, token);
+      const latest = await readRunnerSource(id);
       if (latest.revision === active.revision || useServerSourceStore.getState().source !== active) return false;
       useServerSourceStore.setState({ source: { ...active, conflict: latest } });
       return true;
@@ -55,7 +55,7 @@ export function openRunnerSource(id: string, path: string, token: string, respon
     reload: () => {
       const active = useServerSourceStore.getState().source;
       if (active?.conflict && active.documentRevision === useAppStore.getState().documentRevision) {
-        openRunnerSource(id, path, token, active.conflict);
+        openRunnerSource(id, path, active.conflict);
       }
     },
     save: async (files, draftYaml) => {
@@ -63,7 +63,7 @@ export function openRunnerSource(id: string, path: string, token: string, respon
       if (!active || active.documentRevision !== state.documentRevision) throw new Error('Reopen the runner files before saving.');
       const changed = [...files].filter(([file, content]) => active.baseline.get(file) !== content);
       if (!changed.length) return 0;
-      const result = await managementRequest<SourceResponse>(runnerPath(id, 'source-files'), token, {
+      const result = await managementRequest<SourceResponse>(runnerPath(id, 'source-files'), {
         method: 'PUT',
         body: JSON.stringify({
           revision: active.revision,

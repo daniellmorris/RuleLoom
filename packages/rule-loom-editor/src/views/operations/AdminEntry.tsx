@@ -13,7 +13,7 @@ export default function AdminEntry({ children }: {
 
   useEffect(() => {
     const controller = new AbortController();
-    managementRequest<{ admin: boolean; signedIn: boolean }>('/auth/session', '', { signal: controller.signal })
+    managementRequest<{ admin: boolean; signedIn: boolean }>('/auth/session', { signal: controller.signal })
       .then((session) => {
         if (controller.signal.aborted) return;
         const requiresLogin = session.admin && !session.signedIn;
@@ -33,11 +33,11 @@ export default function AdminEntry({ children }: {
     setBusy(true);
     setError('');
     try {
-      await managementRequest('/auth/login', '', {
+      await managementRequest('/auth/login', {
         method: 'POST',
         body: JSON.stringify({ username, password }),
       });
-      const session = await managementRequest<{ signedIn: boolean }>('/auth/session', '');
+      const session = await managementRequest<{ signedIn: boolean }>('/auth/session');
       if (!session.signedIn) throw new Error('The browser did not accept the session cookie. Open RuleLoom over HTTPS.');
       setAccess('ready');
     } catch (cause) {

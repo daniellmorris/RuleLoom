@@ -1,7 +1,7 @@
 use axum::{
     body::to_bytes,
     extract::Request,
-    http::{header, HeaderValue, Method, StatusCode, Uri},
+    http::{header, HeaderValue, Method, Uri},
     response::{IntoResponse, Response},
     Json,
 };
@@ -192,15 +192,5 @@ fn session_response(jwt: &str, max_age: i64) -> Response {
     response
         .headers_mut()
         .insert(header::SET_COOKIE, HeaderValue::from_str(&cookie).unwrap());
-    response
-}
-
-pub(super) fn auth_required(admin: bool) -> Response {
-    let mut response = super::error(StatusCode::UNAUTHORIZED.as_u16(), "Unauthorized");
-    if admin {
-        response
-            .headers_mut()
-            .insert("x-ruleloom-auth", HeaderValue::from_static("admin"));
-    }
     response
 }

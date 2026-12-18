@@ -33,13 +33,14 @@ function Dialog({ title, busy, close, children }: {
   );
 }
 
-export default function Runners({ choosingRunner, navigate, token, setToken, selected, setSelected, onDeployed }: {
+export default function Runners({ choosingRunner, navigate, token, setToken, selected, setSelected, onDeployed, onSignedOut }: {
   choosingRunner: boolean;
   navigate: (view: 'runners' | 'builder') => void;
   token: string;
   setToken: (token: string) => void;
   selected: string;
   onDeployed: (runner: string) => void;
+  onSignedOut: () => void;
   setSelected: React.Dispatch<React.SetStateAction<string>>;
 }) {
   const [tokenDraft, setTokenDraft] = useState('');
@@ -165,12 +166,7 @@ export default function Runners({ choosingRunner, navigate, token, setToken, sel
   async function signOut() {
     await act(async () => {
       await managementRequest('/auth/logout', '', { method: 'POST' });
-      setSignedIn(false);
-      setToken('');
-      setRunners([]);
-      setEditor(undefined);
-      setReview(undefined);
-      setAccessRequired(true);
+      onSignedOut();
     });
   }
 

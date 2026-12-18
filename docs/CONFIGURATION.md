@@ -232,8 +232,7 @@ Supply the password and signing secret through the deployment's private
 environment configuration. For Docker secrets, set
 `RULE_LOOM_ADMIN_PASSWORD_FILE` and `RULE_LOOM_JWT_SECRET_FILE` to the
 mounted file paths in place of their corresponding value variables.
-Start the editor over HTTPS and open **Runners**
-to sign in. Local development can use a loopback address. RuleLoom checks
+Open the editor over HTTPS to sign in. Local development can use a loopback address. RuleLoom checks
 the signed JWT on protected requests and keeps it in an HttpOnly cookie
 that expires after eight hours. Changing the signing secret invalidates
 all existing sessions.

@@ -20,14 +20,16 @@ test('admin login protects runner management and survives reload', async (t) => 
 
   const { page, errors } = await openChrome(t);
   await page.goto(origin);
-  await page.getByRole('button', { name: 'Runners', exact: true }).click();
-  const dialog = page.getByRole('dialog', { name: 'Admin sign-in' });
+  await page.getByRole('heading', { name: 'Sign in to RuleLoom' }).waitFor();
+  assert.equal(await page.getByRole('button', { name: 'Runners', exact: true }).count(), 0);
+  const dialog = page.getByRole('main');
   await dialog.getByLabel('Username').fill(username);
   await dialog.getByLabel('Password').fill('wrong-password');
   await dialog.getByRole('button', { name: 'Sign in', exact: true }).click();
   await dialog.getByRole('alert').filter({ hasText: 'Invalid username or password.' }).waitFor();
   await dialog.getByLabel('Password').fill(password);
   await dialog.getByRole('button', { name: 'Sign in', exact: true }).click();
+  await page.getByRole('button', { name: 'Runners', exact: true }).click();
   await page.getByText('No runners configured yet.', { exact: true }).waitFor();
 
   const cookie = (await page.context().cookies()).find(({ name }) => name === '__Host-ruleloom-session');
@@ -58,7 +60,7 @@ test('admin login protects runner management and survives reload', async (t) => 
 
   await page.reload();
   await page.getByRole('button', { name: 'Sign out', exact: true }).click();
-  await page.getByText('Sign in to manage runners.', { exact: true }).waitFor();
+  await page.getByRole('heading', { name: 'Sign in to RuleLoom' }).waitFor();
   assert.equal((await page.request.get(origin + '/api/runners')).status(), 401);
   assert.deepEqual(errors, []);
 });

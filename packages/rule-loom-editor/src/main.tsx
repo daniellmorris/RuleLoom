@@ -11,6 +11,7 @@ import './styles/global.css';
 import DashboardsPage from './views/DashboardsPage';
 import { useAppStore } from './state/appStore';
 import Runners from './views/operations/Runners';
+import AdminEntry from './views/operations/AdminEntry';
 
 (globalThis as any).React = (globalThis as any).React ?? React;
 (globalThis as any).ReactDOM = (globalThis as any).ReactDOM ?? ReactDOM;
@@ -25,7 +26,7 @@ function readWorkspace(): Workspace {
   return 'builder';
 }
 
-const Host: React.FC = () => {
+const Host: React.FC<{ onSignedOut: () => void }> = ({ onSignedOut }) => {
   const [layout, setLayout] = useState<PuckLayout>(layoutConfig as PuckLayout);
   const [sources, setSources] = useState<UiPluginSource[]>(pluginSourcesConfig as UiPluginSource[]);
   const [registry, setRegistry] = useState(() => createComponentRegistry());
@@ -117,6 +118,7 @@ const Host: React.FC = () => {
         <Runners
           choosingRunner={workspace === 'deploy'} navigate={navigate} token={managementToken} setToken={setManagementToken}
           selected={selectedRunner} setSelected={setSelectedRunner}
+          onSignedOut={onSignedOut}
           onDeployed={(runner) => {
             setDeploymentNotice(`Release applied to ${runner}`);
             navigate('builder');
@@ -129,6 +131,6 @@ const Host: React.FC = () => {
 
 ReactDOM.createRoot(document.getElementById('root')!).render(
   <React.StrictMode>
-    <Host />
+    <AdminEntry>{(onSignedOut) => <Host onSignedOut={onSignedOut} />}</AdminEntry>
   </React.StrictMode>
 );

@@ -43,6 +43,9 @@ export default function Runners({ choosingRunner, navigate, token, setToken, sel
   setSelected: React.Dispatch<React.SetStateAction<string>>;
 }) {
   const [tokenDraft, setTokenDraft] = useState('');
+  const [adminLogin, setAdminLogin] = useState(false);
+  const [signedIn, setSignedIn] = useState(false);
+  const [username, setUsername] = useState('');
   const [askingForToken, setAskingForToken] = useState(false);
   const [accessRequired, setAccessRequired] = useState(false);
   const [accessError, setAccessError] = useState('');
@@ -65,9 +68,25 @@ export default function Runners({ choosingRunner, navigate, token, setToken, sel
   const activeRelease = history?.releases.find((release) => release.id === history.active);
   const refresh = () => setRequestVersion((version) => version + 1);
 
-  const askForToken = React.useCallback(() => {
+  const askForToken = React.useCallback((error?: ServerAccessRequired) => {
+    if (error) {
+      setAdminLogin(error.admin);
+      setSignedIn(false);
+    }
     setAccessRequired(true);
     setAskingForToken(true);
+  }, []);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    managementRequest<{ admin: boolean; signedIn: boolean }>('/auth/session', '', { signal: controller.signal })
+      .then((session) => {
+        if (controller.signal.aborted) return;
+        setAdminLogin(session.admin);
+        setSignedIn(session.signedIn);
+      })
+      .catch(() => { /* Older servers advertise authentication on protected requests. */ });
+    return () => controller.abort();
   }, []);
 
   useEffect(() => {
@@ -83,7 +102,7 @@ export default function Runners({ choosingRunner, navigate, token, setToken, sel
       })
       .catch((error: Error) => {
         if (controller.signal.aborted) return;
-        if (error instanceof ServerAccessRequired) askForToken();
+        if (error instanceof ServerAccessRequired) askForToken(error);
         else setLoadError(error.message);
         setRunners([]);
       })
@@ -100,7 +119,7 @@ export default function Runners({ choosingRunner, navigate, token, setToken, sel
     if (!runner) return;
     const fail = (report: (message: string) => void) => (error: Error) => {
       if (controller.signal.aborted) return;
-      if (error instanceof ServerAccessRequired) askForToken();
+      if (error instanceof ServerAccessRequired) askForToken(error);
       else report(error.message);
     };
     managementRequest<Health>(runnerPath(runner.id, 'health'), token, { signal: controller.signal })
@@ -121,17 +140,38 @@ export default function Runners({ choosingRunner, navigate, token, setToken, sel
     setBusy(true);
     setAccessError('');
     try {
-      const credential = tokenDraft.trim();
-      await managementRequest<Runner[]>('/runners', credential);
-      setToken(credential);
+      if (adminLogin) {
+        await managementRequest('/auth/login', '', {
+          method: 'POST',
+          body: JSON.stringify({ username, password: tokenDraft }),
+        });
+        setToken('');
+        setSignedIn(true);
+      } else {
+        const credential = tokenDraft.trim();
+        await managementRequest<Runner[]>('/runners', credential);
+        setToken(credential);
+      }
       setAccessRequired(false);
       closeTokenPrompt();
       refresh();
     } catch (error) {
-      setAccessError(error instanceof ServerAccessRequired ? 'The server rejected that token.' : String(error));
+      setAccessError(error instanceof ServerAccessRequired ? (adminLogin ? 'Invalid username or password.' : 'The server rejected that token.') : String(error));
     } finally {
       setBusy(false);
     }
+  }
+
+  async function signOut() {
+    await act(async () => {
+      await managementRequest('/auth/logout', '', { method: 'POST' });
+      setSignedIn(false);
+      setToken('');
+      setRunners([]);
+      setEditor(undefined);
+      setReview(undefined);
+      setAccessRequired(true);
+    });
   }
 
   async function act(action: () => Promise<void>) {
@@ -144,7 +184,7 @@ export default function Runners({ choosingRunner, navigate, token, setToken, sel
     } catch (error) {
       if (error instanceof ServerAccessRequired) {
         autoPreviewStarted.current = false;
-        askForToken();
+        askForToken(error);
       } else {
         const source = useServerSourceStore.getState().source;
         try {
@@ -272,6 +312,7 @@ export default function Runners({ choosingRunner, navigate, token, setToken, sel
       <main className="operations-content stack">
         <div className="row operations-actions">
           <h1>Runners</h1>
+          {signedIn && <button className="button secondary" disabled={busy} onClick={() => void signOut()}>Sign out</button>}
           <button className="button secondary" onClick={refresh} disabled={loading || busy || accessRequired}>Refresh runners</button>
           <button className="button" onClick={openCreate} disabled={loading || Boolean(loadError) || busy || accessRequired}>Add runner</button>
         </div>
@@ -286,14 +327,14 @@ export default function Runners({ choosingRunner, navigate, token, setToken, sel
           <pre>{'claude plugin marketplace add daniellmorris/RuleLoom\nclaude plugin install ruleloom@ruleloom-plugins'}</pre>
           <p>Start a new session and paste this prompt.</p>
           <pre>{`/ruleloom:ruleloom-connect Connect to RuleLoom at ${window.location.origin}. Verify the connection and validate runner YAML before upload.`}</pre>
-          <p>Run the setup command the skill gives you in your terminal. Enter <code>{window.location.origin}</code> and your server access token. Leave the token blank for an unauthenticated local server.</p>
+          <p>Run the setup command the skill gives you in your terminal. Enter <code>{window.location.origin}</code> and the server access token configured for API clients. Use a token from the server administrator. Leave the token blank for an unauthenticated local server.</p>
           <p>Ask the assistant to verify the connection and validate runner YAML before uploading it.</p>
         </details>
         {loadError && <p role="alert" className="operations-error">{loadError}</p>}
         {accessRequired && !askingForToken && (
           <div className="row operations-actions">
-            <p>This server requires an access token.</p>
-            <button className="button secondary" onClick={askForToken}>Enter server access token</button>
+            <p>{adminLogin ? 'Sign in to manage runners.' : 'This server requires an access token.'}</p>
+            <button className="button secondary" onClick={() => askForToken()}>{adminLogin ? 'Sign in' : 'Enter server access token'}</button>
           </div>
         )}
         {actionError && !editor && !review && !choosingRunner && <p role="alert" className="operations-error">{actionError}</p>}
@@ -386,15 +427,18 @@ export default function Runners({ choosingRunner, navigate, token, setToken, sel
       </main>
       </>}
       {askingForToken && (
-        <Dialog title="Server access token" busy={busy} close={() => { closeTokenPrompt(); if (choosingRunner) navigate('builder'); }}>
+        <Dialog title={adminLogin ? "Admin sign-in" : "Server access token"} busy={busy} close={() => { closeTokenPrompt(); if (choosingRunner) navigate('builder'); }}>
           <form className="stack" onSubmit={(event) => { event.preventDefault(); void connect(); }}>
-            <p>This RuleLoom server requires a token to manage runners.</p>
-            <label>Server access token<input className="input" type="password" autoComplete="off" value={tokenDraft}
+            {adminLogin ? <label>Username<input className="input" autoComplete="username" value={username}
+              onChange={(event) => setUsername(event.target.value)} required /></label>
+              : <p>This RuleLoom server requires a token to manage runners.</p>}
+            <label>{adminLogin ? 'Password' : 'Server access token'}<input className="input" type="password"
+              autoComplete={adminLogin ? 'current-password' : 'off'} value={tokenDraft}
               onChange={(event) => setTokenDraft(event.target.value)} required /></label>
             {accessError && <p role="alert" className="operations-error">{accessError}</p>}
             <div className="row operations-actions">
               <button className="button secondary" type="button" disabled={busy} onClick={() => { closeTokenPrompt(); if (choosingRunner) navigate('builder'); }}>Cancel</button>
-              <button className="button" type="submit" disabled={busy || !tokenDraft.trim()}>Continue</button>
+              <button className="button" type="submit" disabled={busy || !tokenDraft || (adminLogin ? !username.trim() : !tokenDraft.trim())}>{adminLogin ? 'Sign in' : 'Continue'}</button>
             </div>
           </form>
         </Dialog>

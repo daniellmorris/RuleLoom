@@ -2777,6 +2777,7 @@ dependencies = [
  "percent-encoding",
  "regress",
  "reqwest",
+ "ring",
  "rsa",
  "rumqttc",
  "rustls",

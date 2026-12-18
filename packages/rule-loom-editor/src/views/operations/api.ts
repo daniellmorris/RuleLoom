@@ -40,8 +40,8 @@ export class ManagementRequestError extends Error {
 }
 
 export class ServerAccessRequired extends Error {
-  constructor() {
-    super('This server requires an access token.');
+  constructor(readonly admin = false) {
+    super(admin ? 'Sign in to manage runners.' : 'This server requires an access token.');
   }
 }
 
@@ -55,7 +55,7 @@ export async function managementRequest<T>(
   if (init.body) headers.set('Content-Type', 'application/json');
   const response = await fetch(`/api${path}`, { ...init, headers, cache: 'no-store' });
   if (!response.ok) {
-    if (response.status === 401) throw new ServerAccessRequired();
+    if (response.status === 401) throw new ServerAccessRequired(response.headers.get('x-ruleloom-auth') === 'admin');
     const text = await response.text();
     let message = text || response.statusText;
     try {

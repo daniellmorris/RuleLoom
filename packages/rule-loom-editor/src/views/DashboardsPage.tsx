@@ -333,9 +333,11 @@ function buildDashboardConfig(registry: ComponentRegistry, flows: any[], runnerT
             optional: true
           },
           columns: { type: 'text', label: 'Columns (comma-separated, optional)', optional: true },
+          timestampColumns: { type: 'text', label: 'Time columns in Unix milliseconds (comma-separated)', optional: true },
+          refreshIntervalMs: { type: 'number', label: 'Refresh interval (ms, optional)', optional: true },
           data: { type: 'textarea', label: 'Data JSON fallback (columns, rows)', optional: true }
         },
-        render: ({ title, data, endpoint, sourceType, flowName, flowEndpoint, flowState, resultPath, columns }: any) => (
+        render: ({ title, data, endpoint, sourceType, flowName, flowEndpoint, flowState, resultPath, columns, timestampColumns, refreshIntervalMs }: any) => (
           <TableWidget
             title={title}
             data={data}
@@ -347,6 +349,8 @@ function buildDashboardConfig(registry: ComponentRegistry, flows: any[], runnerT
             resultPath={resultPath}
             authToken={runnerToken}
             columns={columns}
+            timestampColumns={timestampColumns}
+            refreshIntervalMs={refreshIntervalMs}
           />
         )
       }

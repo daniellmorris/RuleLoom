@@ -25,6 +25,7 @@ pub struct Runner {
     pub scheduler: Scheduler,
     pub services: Object,
     custom_inputs: CustomInputs,
+    native_inputs_active: tokio::sync::watch::Sender<bool>,
 }
 
 impl Runner {
@@ -48,6 +49,7 @@ impl Runner {
         let mut sockets = Vec::new();
         let mut mqtt = Vec::new();
         let mut custom_inputs = CustomInputs::default();
+        let (native_inputs_active, activation) = tokio::sync::watch::channel(false);
         let mut services = Object::new();
         let inputs = config.get("inputs").map_or(Ok(&[][..]), |value| {
             value
@@ -86,18 +88,21 @@ impl Runner {
                     mqtt.push(MqttInput::parse(input)?);
                 }
                 Some(kind) => {
-                    let initialize = engine
-                        .closures
-                        .input_initializer(kind)
-                        .ok_or_else(|| format!("Input plugin \"{kind}\" is unavailable."))?;
-                    let initialized = initialize(
-                        input,
-                        InputContext {
-                            engine: engine.clone(),
-                            namespace,
-                            metadata: metadata.as_ref(),
-                        },
-                    )?;
+                    let context = InputContext {
+                        engine: engine.clone(),
+                        namespace,
+                        metadata: metadata.as_ref(),
+                    };
+                    let initialized =
+                        if let Some(initialize) = engine.closures.native_input_initializer(kind) {
+                            initialize(input, context, activation.clone())?
+                        } else {
+                            let initialize =
+                                engine.closures.input_initializer(kind).ok_or_else(|| {
+                                    format!("Input plugin \"{kind}\" is unavailable.")
+                                })?;
+                            initialize(input, context)?
+                        };
                     custom_inputs.add(initialized, &mut services);
                 }
                 None => return Err("Input requires a type.".into()),
@@ -115,6 +120,7 @@ impl Runner {
             scheduler: Scheduler::default(),
             services,
             custom_inputs,
+            native_inputs_active,
         })
     }
 
@@ -172,6 +178,8 @@ impl Runner {
             let stop = stop_rx.clone();
             job_tasks.spawn(async move { input.run(engine, stop).await });
         }
+        // Prepared runner versions can validate and bind without dispatching any events.
+        self.native_inputs_active.send_replace(true);
         tokio::pin!(shutdown);
         tokio::select! {
             _ = &mut shutdown => {},

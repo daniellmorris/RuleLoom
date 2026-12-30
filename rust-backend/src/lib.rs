@@ -7,6 +7,8 @@ mod testing;
 pub use testing::run_yaml_tests;
 
 #[cfg(not(target_arch = "wasm32"))]
+mod native_input;
+#[cfg(not(target_arch = "wasm32"))]
 mod orchestrator;
 #[cfg(not(target_arch = "wasm32"))]
 pub use orchestrator::Orchestrator;
@@ -117,6 +119,8 @@ pub struct Registry {
     signatures: HashMap<String, Value>,
     inputs: HashSet<String>,
     initializers: HashMap<String, InputInitializer>,
+    #[cfg(not(target_arch = "wasm32"))]
+    native_initializers: HashMap<String, input::NativeInputInitializer>,
 }
 
 impl Registry {
@@ -168,8 +172,27 @@ impl Registry {
     }
 
     #[cfg(not(target_arch = "wasm32"))]
+    pub(crate) fn register_native_input(
+        &mut self,
+        kind: &str,
+        initializer: input::NativeInputInitializer,
+    ) -> Result<(), String> {
+        self.register_input(kind)?;
+        self.native_initializers.insert(kind.into(), initializer);
+        Ok(())
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
     pub(crate) fn input_initializer(&self, kind: &str) -> Option<InputInitializer> {
         self.initializers.get(kind).copied()
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    pub(crate) fn native_input_initializer(
+        &self,
+        kind: &str,
+    ) -> Option<&input::NativeInputInitializer> {
+        self.native_initializers.get(kind)
     }
 
     pub fn has_input(&self, kind: &str) -> bool {

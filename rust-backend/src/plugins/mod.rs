@@ -4,6 +4,7 @@ pub(crate) mod github;
 mod google;
 mod http;
 pub(crate) mod mqtt;
+pub(crate) mod native_release;
 mod notify;
 mod s3;
 mod services;

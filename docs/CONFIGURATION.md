@@ -86,6 +86,8 @@ Plugins can be loaded from these sources:
 - `github` – GitHub repo + ref (branch/tag/commit) + optional path.
 - `npm` / `store` – find a local manifest by package name. This does not install packages or enforce versions.
 - `config` – YAML/JSON with `closures:` (safe, no JS).
+- `native` – operator-installed shared-library input using the [RuleLoom native input ABI](../rust-backend/native-input-abi/README.md).
+- `github-release` – fetch a pinned shared-library input from an allowlisted GitHub Release.
 
 Example GitHub plugin spec:
 
@@ -103,6 +105,38 @@ GitHub plugins can point `path` at a YAML file with a top-level closure list or 
 For branch and tag refs, the loader checks the current commit, fetches a new archive when the ref moves, and uses the previous checkout if the ref lookup is unavailable. A full 40-character commit needs no ref lookup. Set `integrity` to `sha256-<hex>` for the compressed GitHub codeload archive of the configured ref. The archive must pass verification before extraction, and a cached archive must satisfy any requested digest.
 
 The loader caches verified checkouts under `~/.rule-loom/plugins/rust-github`. Set `RULELOOM_PLUGIN_CACHE_DIR` to change the cache root. Archives may contain regular files and directories.
+
+### Native inputs from GitHub Releases
+
+Set `RULELOOM_NATIVE_GITHUB_REPOS` on the runner to a comma-separated list of
+trusted `owner/repo` names. An allowlisted repository can supply code that
+executes inside the runner, including during config validation. For a private
+repository, set `RULELOOM_GITHUB_TOKEN` on the runner to a token with read
+access to its contents. The token is used only with the GitHub API.
+
+```yaml
+plugins:
+  - source: github-release
+    repo: owner/native-input
+    tag: v1.2.3
+    name: native-input
+    integrity:
+      x86_64-unknown-linux-gnu: sha256-<64 hexadecimal digits>
+      aarch64-apple-darwin: sha256-<64 hexadecimal digits>
+```
+
+The runner selects the checksum for its build target. The corresponding
+asset name is `<name>-<target>.so` on Linux GNU, `<name>-<target>.dylib` on
+macOS, or `<name>-<target>.dll` on Windows MSVC. The v1 loader recognizes
+x86-64 and ARM64 assets for these targets. The library and its dependencies
+must match the runner's runtime environment.
+
+The runner downloads at most 128 MiB over HTTPS, verifies the pinned checksum,
+and caches the library under `rust-native-releases` in the plugin cache.
+Keep this cache writable only by the runner's trusted operator. The runner
+rechecks the digest and native ABI on every load. A valid cached copy works
+offline without the token. Update both the tag and the target checksums when
+moving to a new release.
 
 ### Plugin repositories (rule-loom-editor catalog)
 

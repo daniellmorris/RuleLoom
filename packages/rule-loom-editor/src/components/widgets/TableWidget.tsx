@@ -14,13 +14,16 @@ const TableWidget: React.FC<{
   resultPath?: string;
   authToken?: string;
   columns?: string;
-}> = ({ title, data, endpoint, sourceType, flowName, flowEndpoint, flowState, resultPath, authToken, columns }) => {
+  timestampColumns?: string;
+  refreshIntervalMs?: number;
+}> = ({ title, data, endpoint, sourceType, flowName, flowEndpoint, flowState, resultPath, authToken, columns, timestampColumns, refreshIntervalMs }) => {
   const [resolved, setResolved] = useState<TableData | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
     const fromConfig = toTableData(data, columns);
     const hasRemoteSource = sourceType === 'flow' || sourceType === 'endpoint' || (!sourceType && Boolean(endpoint));
     if (!hasRemoteSource) {
@@ -28,26 +31,38 @@ const TableWidget: React.FC<{
       setError(null);
       return;
     }
+    setResolved(fromConfig);
+    setError(null);
     setLoading(true);
-    loadDashboardData({ sourceType, data, endpoint, flowName, flowEndpoint, flowState, resultPath, authToken })
-      .then((json) => {
+    const interval = typeof refreshIntervalMs === 'number' && Number.isFinite(refreshIntervalMs) && refreshIntervalMs > 0
+      ? Math.min(2_147_483_647, Math.max(1000, refreshIntervalMs))
+      : undefined;
+
+    const load = async () => {
+      try {
+        const result = await loadDashboardData({ sourceType, data, endpoint, flowName, flowEndpoint, flowState, resultPath, authToken });
         if (cancelled) return;
-        const fromFetch = toTableData(json, columns);
-        setResolved(fromFetch);
+        setResolved(toTableData(result, columns));
         setError(null);
-      })
-      .catch((err) => {
+      } catch (err) {
         if (cancelled) return;
-        setError(err?.message ?? "Failed to fetch");
-        setResolved(fromConfig);
-      })
-      .finally(() => {
-        if (!cancelled) setLoading(false);
-      });
+        setError(err instanceof Error ? err.message : 'Failed to fetch');
+      } finally {
+        if (!cancelled) {
+          setLoading(false);
+          if (interval !== undefined) timer = setTimeout(load, interval);
+        }
+      }
+    };
+
+    void load();
     return () => {
       cancelled = true;
+      clearTimeout(timer);
     };
-  }, [sourceType, endpoint, flowName, flowEndpoint, flowState, resultPath, authToken, data, columns]);
+  }, [sourceType, endpoint, flowName, flowEndpoint, flowState, resultPath, authToken, data, columns, refreshIntervalMs]);
+
+  const timestamps = new Set(timestampColumns?.split(',').map((column) => column.trim()));
 
   const parsed = resolved;
   const hasTable =
@@ -102,7 +117,7 @@ const TableWidget: React.FC<{
                       borderBottom: "1px solid var(--panel-border)",
                     }}
                   >
-                    {row?.[c] !== undefined ? String(row[c]) : ""}
+                    {displayCell(row?.[c], timestamps.has(c))}
                   </td>
                 ))}
               </tr>
@@ -161,4 +176,14 @@ function parseJsonSafe(value: any) {
   }
   if (value && typeof value === "object") return value;
   return undefined;
+}
+
+const timestampFormat = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'medium' });
+
+function displayCell(value: unknown, timestamp: boolean): string {
+  if (value === undefined) return '';
+  if (timestamp && typeof value === 'number' && Number.isFinite(new Date(value).getTime())) {
+    return timestampFormat.format(value);
+  }
+  return String(value);
 }

@@ -8,6 +8,17 @@ pub struct InputContext<'a> {
     pub metadata: Option<&'a Value>,
 }
 
+#[cfg(not(target_arch = "wasm32"))]
+pub(crate) type NativeInputInitializer = Arc<
+    dyn Fn(
+            &Value,
+            InputContext<'_>,
+            tokio::sync::watch::Receiver<bool>,
+        ) -> Result<InitializedInput, String>
+        + Send
+        + Sync,
+>;
+
 pub type InputInitializer = fn(&Value, InputContext<'_>) -> Result<InitializedInput, String>;
 
 #[derive(Default)]

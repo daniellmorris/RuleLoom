@@ -122,6 +122,21 @@ pub(crate) fn load_release_config(
                 .and_then(Value::as_str)
                 .map(|path| path.strip_prefix("file:").unwrap_or(path));
             match (source, plugin_path) {
+                (Some("native"), _) => {
+                    let name = spec["name"]
+                        .as_str()
+                        .ok_or("Native input plugin requires a library name.")?;
+                    let path = crate::native_input::installed_library(name)?;
+                    if loaded.insert(path.clone()) {
+                        crate::native_input::register(&path, &mut engine.closures)?;
+                    }
+                }
+                (Some("github-release"), _) => {
+                    let path = crate::plugins::native_release::resolve(spec)?;
+                    if loaded.insert(path.clone()) {
+                        crate::native_input::register(&path, &mut engine.closures)?;
+                    }
+                }
                 (Some("config"), Some(path)) => {
                     let resolved = base
                         .join(path)

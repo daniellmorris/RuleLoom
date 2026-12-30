@@ -96,12 +96,7 @@ fn resolve_blocking(
             "GitHub plugin integrity must be sha256- followed by 64 hexadecimal digits.".into(),
         );
     }
-    let cache = std::env::var_os("RULELOOM_PLUGIN_CACHE_DIR")
-        .map(PathBuf::from)
-        .or_else(|| {
-            std::env::var_os("HOME").map(|home| PathBuf::from(home).join(".rule-loom/plugins"))
-        })
-        .ok_or("GitHub plugin cache directory is unavailable.")?;
+    let cache = cache_root()?;
     let key = format!(
         "{:x}",
         Sha256::digest(format!("{}@{}", source.repo, source.reference))
@@ -263,7 +258,17 @@ fn resolve_blocking(
     tracked_checkout(&staging.keep(), &source, latest)
 }
 
-fn valid_component(part: &str) -> bool {
+pub(super) fn cache_root() -> Result<PathBuf, String> {
+    std::env::var_os("RULELOOM_PLUGIN_CACHE_DIR")
+        .map(PathBuf::from)
+        .or_else(|| {
+            std::env::var_os("HOME").map(|home| PathBuf::from(home).join(".rule-loom/plugins"))
+        })
+        .ok_or("GitHub plugin cache directory is unavailable.")
+        .map_err(str::to_owned)
+}
+
+pub(super) fn valid_component(part: &str) -> bool {
     !part.is_empty()
         && part != "."
         && part != ".."

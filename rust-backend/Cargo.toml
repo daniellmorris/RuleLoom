@@ -21,6 +21,8 @@ web-time = "1"
 wasm-bindgen = "=0.2.130"
 
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+libloading = "0.9"
+ruleloom-native-input-abi = { path = "native-input-abi" }
 crc = "3"
 reqwest = { version = "0.13", default-features = false, features = ["blocking", "rustls", "gzip", "brotli", "deflate"] }
 axum = "0.8"

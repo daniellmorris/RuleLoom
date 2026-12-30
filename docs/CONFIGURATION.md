@@ -217,15 +217,42 @@ from the graph, so comments and formatting in rewritten files can change.
 Use **Import project folder** to work without write access and download
 edited files individually.
 
+## Admin sign-in
+
+Set these environment variables on the RuleLoom management server to enable
+one admin account.
+
+| Variable | Value |
+| --- | --- |
+| `RULE_LOOM_ADMIN_USERNAME` | The admin's sign-in name |
+| `RULE_LOOM_ADMIN_PASSWORD` | The admin's password |
+| `RULE_LOOM_JWT_SECRET` | An independent random signing secret of at least 32 bytes |
+
+Supply the password and signing secret through the deployment's private
+environment configuration. For Docker secrets, set
+`RULE_LOOM_ADMIN_PASSWORD_FILE` and `RULE_LOOM_JWT_SECRET_FILE` to the
+mounted file paths in place of their corresponding value variables.
+Open the editor over HTTPS to sign in. Local development can use a loopback address. RuleLoom checks
+the signed JWT on protected requests and keeps it in an HttpOnly cookie
+that expires after eight hours. Changing the signing secret invalidates
+all existing sessions.
+
+Codex and Claude Code use the same admin credentials. The RuleLoom connection
+helper prompts for them in a terminal and saves only the expiring session
+in a private local file. Rerun setup after it expires. If the hostname is
+protected by Cloudflare Access, install `cloudflared` and run the helper with
+`configure --cloudflare-access` to sign in through that gateway first. Remove the former
+`auth.token` setting when migrating. A server with an old token setting
+and no replacement admin login refuses to start. Mounted workflow endpoints
+keep their own authentication settings.
+
 ## Edit YAML on a mounted server volume
 
 Mount the source folder read-write in the management server. Set
-`sourceFiles.directory` to the path **inside the container** and configure an
-`auth.token` in the server configuration.
+`sourceFiles.directory` to the path **inside the container** and enable
+admin sign-in.
 
 ```yaml
-auth:
-  token: replace-with-your-server-access-token
 sourceFiles:
   directory: /configs
 runners:

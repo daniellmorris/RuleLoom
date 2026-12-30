@@ -4,7 +4,7 @@ import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { basename, dirname, join, resolve } from 'node:path';
 import { dump, load } from 'js-yaml';
-import { spawn } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { once } from 'node:events';
 import { createInterface } from 'node:readline';
 import { fileURLToPath } from 'node:url';
@@ -84,6 +84,46 @@ async function scheduledRunner(port) {
   return { jobs, health, endpoint, runs };
 }
 
+const admin = {
+  username: 'test-admin',
+  password: 'test-orchestrator-password',
+  key: 'test-orchestrator-jwt-signing-secret',
+};
+
+function checkSkillLogin(port) {
+  const script = fileURLToPath(new URL('../../.agents/plugins/ruleloom/skills/ruleloom-connect/scripts/connection.py', import.meta.url));
+  const test = spawnSync('python3', ['-c', `
+import json, runpy, sys
+from urllib.error import HTTPError
+
+helper = runpy.run_path(sys.argv[1])
+connection = {"url": sys.argv[2]}
+credentials = json.load(sys.stdin)
+try:
+    helper["sign_in"](connection, credentials["username"], "wrong-password")
+    raise AssertionError("Invalid password was accepted")
+except HTTPError as error:
+    assert error.code == 401
+helper["sign_in"](connection, **credentials)
+assert set(connection) == {"url", "session"}
+path = helper["connection_path"]()
+helper["save"](path, connection)
+assert path.stat().st_mode & 0o777 == 0o600
+assert credentials["password"] not in path.read_text()
+status = helper["dispatch"]("tools/call", {"name": "connection_status"})
+assert json.loads(status["content"][0]["text"])["connected"]
+invalid = helper["dispatch"]("tools/call", {
+    "name": "validate_runner_yaml", "arguments": {"yaml": "flows: ["},
+})
+assert json.loads(invalid["content"][0]["text"])["valid"] is False
+`, script, origin(port)], {
+    input: JSON.stringify({ username: admin.username, password: admin.password }),
+    encoding: 'utf8',
+    env: { ...process.env, XDG_CONFIG_HOME: join(directory, 'skill') },
+  });
+  assert.equal(test.status, 0, test.error?.message ?? test.stderr);
+}
+
 const scenarios = [
   ['orchestrator-root', async (port) => ({
     health: await call(port, '/__ruleloom/health'),
@@ -94,7 +134,14 @@ const scenarios = [
     call(port, '/func/items', 'POST', { items: ['alpha', 'beta'] }),
   ])],
   ['orchestrator-auth', async (port) => {
-    const allowed = 'test-orchestrator-token';
+    checkSkillLogin(port);
+    const login = await fetch(origin(port) + '/api/auth/login', {
+      method: 'POST', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ username: admin.username, password: admin.password }),
+    });
+    assert.equal(login.status, 200);
+    const allowed = login.headers.get('set-cookie').split(';', 1)[0].split('=', 2)[1];
+    assert.equal((await call(port, '/api/runners', 'GET', undefined, 'test-orchestrator-token')).status, 401);
     const responses = await Promise.all([
       call(port, '/api/health'), call(port, '/metrics'), call(port, '/api/health', 'GET', undefined, allowed),
       call(port, '/api/meta', 'GET', undefined, allowed),
@@ -173,8 +220,10 @@ const scenarios = [
   }],
 ];
 
-async function rust(config, scenario) {
-  const child = spawn(process.argv[2], ['orchestrate', config, '0'], { stdio: ['ignore', 'pipe', 'inherit'] });
+async function rust(config, scenario, env = {}) {
+  const child = spawn(process.argv[2], ['orchestrate', config, '0'], {
+    stdio: ['ignore', 'pipe', 'inherit'], env: { ...process.env, ...env },
+  });
   const exiting = once(child, 'exit');
   const output = createInterface({ input: child.stdout });
   try {
@@ -227,7 +276,11 @@ try {
   }
   for (const [name, scenario] of scenarios) {
     const config = fixture(name);
-    const actual = await rust(config, scenario);
+    const actual = await rust(config, scenario, name === 'orchestrator-auth' ? {
+      RULE_LOOM_ADMIN_USERNAME: admin.username,
+      RULE_LOOM_ADMIN_PASSWORD: admin.password,
+      RULE_LOOM_JWT_SECRET: admin.key,
+    } : {});
     if (name === 'orchestrator-root') {
       const assets = actual.assets;
       assert.equal(assets.status, 200);

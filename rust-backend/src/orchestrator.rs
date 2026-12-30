@@ -1,3 +1,6 @@
+mod admin;
+use admin::Admin;
+
 mod assets;
 use assets::Assets;
 
@@ -29,7 +32,6 @@ use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, OnceLock};
-use subtle::ConstantTimeEq;
 use tower::ServiceExt;
 
 pub struct Orchestrator {
@@ -40,7 +42,7 @@ struct App {
     records: Mutex<Vec<Arc<Record>>>,
     store: Store,
     mutations: Mutex<()>,
-    auth: Option<String>,
+    admin: Option<Admin>,
     protect_metrics: bool,
     source_directory: Option<PathBuf>,
     metrics: Arc<Mutex<Metrics>>,
@@ -177,6 +179,7 @@ impl Config {
 impl Orchestrator {
     pub fn load(path: &Path) -> Result<Self, String> {
         let config = read_yaml(path, &format!("Orchestrator config {}", path.display()))?;
+        let admin = Admin::load()?;
         let base = path.parent().unwrap_or_else(|| Path::new("."));
         let source_directory = config
             .pointer("/sourceFiles/directory")
@@ -187,13 +190,13 @@ impl Orchestrator {
                     .map_err(|error| format!("Source directory: {error}"))
             })
             .transpose()?;
-        if source_directory.is_some()
-            && !config
-                .pointer("/auth/token")
-                .and_then(Value::as_str)
-                .is_some_and(|token| !token.trim().is_empty())
-        {
-            return Err("sourceFiles.directory requires an auth.token.".into());
+        if admin.is_none() && config.pointer("/auth/token").is_some() {
+            return Err(
+                "auth.token was removed. Configure admin login before starting this server.".into(),
+            );
+        }
+        if source_directory.is_some() && admin.is_none() {
+            return Err("sourceFiles.directory requires admin login.".into());
         }
         let store = Store::configured(&config, base)?;
         let mut restored = Vec::new();
@@ -230,10 +233,7 @@ impl Orchestrator {
             records: Mutex::new(restored),
             store,
             mutations: Mutex::new(()),
-            auth: config
-                .pointer("/auth/token")
-                .and_then(Value::as_str)
-                .map(String::from),
+            admin,
             source_directory,
             protect_metrics: config.pointer("/auth/protectMetrics") != Some(&Value::Bool(false)),
             metrics: Arc::new(Mutex::new(Metrics::default())),
@@ -315,12 +315,28 @@ async fn dispatch_inner(state: Arc<App>, mut request: Request) -> Response {
     let path = request.uri().path().to_owned();
     let method = request.method().clone();
     let api = path == "/api" || path.starts_with("/api/");
+    if let Some(admin) = &state.admin {
+        match (&method, path.as_str()) {
+            (&Method::POST, "/api/auth/login") => return admin.login(request).await,
+            (&Method::POST, "/api/auth/logout") => return admin::logout(&request),
+            (&Method::GET, "/api/auth/session") => {
+                let mut response = Json(json!({
+                    "admin": true,
+                    "signedIn": admin.cookie_authorized(&request)
+                }))
+                .into_response();
+                response
+                    .headers_mut()
+                    .insert("cache-control", HeaderValue::from_static("no-store"));
+                return response;
+            }
+            _ => {}
+        }
+    } else if method == Method::GET && path == "/api/auth/session" {
+        return Json(json!({"admin": false, "signedIn": false})).into_response();
+    }
     if (api || (path == "/metrics" && state.protect_metrics)) && !authorized(&state, &request) {
-        return (
-            StatusCode::UNAUTHORIZED,
-            Json(json!({"message": "Unauthorized"})),
-        )
-            .into_response();
+        return error(401, "Sign in to RuleLoom.");
     }
     if method == Method::GET && matches!(path.as_str(), "/api/health" | "/__ruleloom/health") {
         return Json(json!({"status": "ok", "runners": state.records.lock().unwrap().len()}))
@@ -939,16 +955,15 @@ fn new_id() -> String {
 }
 
 fn authorized(state: &App, request: &Request) -> bool {
-    let Some(token) = state.auth.as_deref().filter(|token| !token.is_empty()) else {
+    let Some(admin) = &state.admin else {
         return true;
     };
-    let supplied = request
+    let bearer = request
         .headers()
         .get("authorization")
         .and_then(|value| value.to_str().ok())
-        .and_then(|value| value.strip_prefix("Bearer "))
-        .unwrap_or("");
-    bool::from(supplied.as_bytes().ct_eq(token.as_bytes()))
+        .and_then(|value| value.strip_prefix("Bearer "));
+    bearer.is_some_and(|value| admin.verifies(value)) || admin.cookie_authorized(request)
 }
 
 fn api_error(status: u16, message: &str) -> Response {

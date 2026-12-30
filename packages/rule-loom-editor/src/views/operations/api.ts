@@ -41,17 +41,15 @@ export class ManagementRequestError extends Error {
 
 export class ServerAccessRequired extends Error {
   constructor() {
-    super('This server requires an access token.');
+    super('Sign in to RuleLoom.');
   }
 }
 
 export async function managementRequest<T>(
   path: string,
-  token: string,
   init: RequestInit = {},
 ): Promise<T> {
   const headers = new Headers(init.headers);
-  if (token) headers.set('Authorization', `Bearer ${token}`);
   if (init.body) headers.set('Content-Type', 'application/json');
   const response = await fetch(`/api${path}`, { ...init, headers, cache: 'no-store' });
   if (!response.ok) {

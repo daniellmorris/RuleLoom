@@ -56,3 +56,18 @@ export async function createRunner(page, yaml, mount) {
   await modal.getByRole('button', { name: 'Add runner', exact: true }).click();
   await modal.waitFor({ state: 'hidden' });
 }
+
+export function adminEnvironment(password) {
+  return {
+    RULE_LOOM_ADMIN_USERNAME: 'test-admin',
+    RULE_LOOM_ADMIN_PASSWORD: password,
+    RULE_LOOM_JWT_SECRET: 'gui-test-signing-key-at-least-32-bytes',
+  };
+}
+
+export async function signInAdmin(page, password) {
+  await page.getByRole('heading', { name: 'Sign in to RuleLoom' }).waitFor();
+  await page.getByLabel('Username').fill('test-admin');
+  await page.getByLabel('Password').fill(password);
+  await page.getByRole('button', { name: 'Sign in', exact: true }).click();
+}

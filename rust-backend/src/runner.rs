@@ -13,6 +13,9 @@ mod http;
 mod scheduler;
 mod websocket;
 pub(crate) use self::http::prefix as http_prefix;
+
+#[derive(Clone, Copy)]
+pub(crate) struct MountedAdminSession;
 use self::http::{HttpInput, HttpService};
 pub use scheduler::{JobState, Scheduler};
 
@@ -63,7 +66,7 @@ impl Runner {
             match input.get("type").and_then(Value::as_str) {
                 Some("http" | "init") if mounted => {}
                 Some("http") if engine.closures.has_input("http") => {
-                    let input = HttpInput::parse(input, namespace)?;
+                    let input = HttpInput::parse(input, namespace, false)?;
                     if input.address.port() == 0 {
                         listeners.push(bind(
                             &engine,
@@ -206,6 +209,7 @@ impl Runner {
 pub(crate) fn validate_project_routes(
     document: &Value,
     sources: &crate::project::RouteSources,
+    mounted: bool,
 ) -> Result<(), String> {
     let namespace = document.get("namespace").and_then(Value::as_str);
     let mut seen = BTreeMap::new();
@@ -214,7 +218,7 @@ pub(crate) fn validate_project_routes(
         if input["type"].as_str() != Some("http") {
             continue;
         }
-        let parsed = HttpInput::parse(input, namespace)
+        let parsed = HttpInput::parse(input, namespace, mounted)
             .map_err(|error| format!("HTTP input {}: {error}", input["id"]))?;
         let listener = (
             parsed.address,
@@ -253,7 +257,7 @@ pub(crate) fn mounted_http(
         for input in configured {
             match input.get("type").and_then(Value::as_str) {
                 Some("http") if engine.closures.has_input("http") => {
-                    inputs.push(HttpInput::parse(input, namespace)?)
+                    inputs.push(HttpInput::parse(input, namespace, true)?)
                 }
                 Some("init") if engine.closures.has_input("init") => {
                     init_triggers(input)?;

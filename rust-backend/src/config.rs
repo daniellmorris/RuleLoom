@@ -31,7 +31,7 @@ pub(crate) fn load_config(path: &Path, native: &NativePlugins) -> Result<(Engine
     let (engine, document, _) =
         load_release_config(document, base, native, None).map_err(String::from)?;
     if let Some(sources) = sources {
-        crate::runner::validate_project_routes(&document, &sources)?;
+        crate::runner::validate_project_routes(&document, &sources, false)?;
     }
     Ok((engine, document))
 }

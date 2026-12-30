@@ -1,3 +1,4 @@
+use super::MountedAdminSession;
 use crate::values::{js_string, truthy};
 use crate::{Engine, Object};
 use axum::body::{to_bytes, Body};
@@ -49,7 +50,7 @@ impl HttpInput {
         })
     }
 
-    pub fn parse(input: &Value, namespace: Option<&str>) -> Result<Self, String> {
+    pub fn parse(input: &Value, namespace: Option<&str>, mounted: bool) -> Result<Self, String> {
         let config = input
             .get("config")
             .and_then(Value::as_object)
@@ -113,11 +114,35 @@ impl HttpInput {
             .get("runnerEndpoint")
             .filter(|endpoint| endpoint.get("enabled") == Some(&Value::Bool(true)))
         {
-            let token = endpoint
-                .get("token")
-                .and_then(Value::as_str)
-                .filter(|value| !value.is_empty());
-            if token.is_none() && endpoint.get("allowUnauthenticated") != Some(&Value::Bool(true)) {
+            let admin_session = allows_admin_session(endpoint);
+            let anonymous = endpoint["allowUnauthenticated"] == Value::Bool(true);
+            let has_token = endpoint["token"]
+                .as_str()
+                .is_some_and(|token| !token.is_empty());
+            if admin_session {
+                if !mounted {
+                    return Err(
+                        "runnerEndpoint.allowAdminSession requires an orchestrator-mounted runner."
+                            .into(),
+                    );
+                }
+                if anonymous {
+                    return Err("runnerEndpoint.allowAdminSession cannot be used with allowUnauthenticated.".into());
+                }
+                let has_allowlist = endpoint["allowedFlows"].as_array().is_some_and(|flows| {
+                    !flows.is_empty()
+                        && flows
+                            .iter()
+                            .all(|flow| flow.as_str().is_some_and(|flow| !flow.trim().is_empty()))
+                });
+                if !has_allowlist {
+                    return Err(
+                        "runnerEndpoint.allowAdminSession requires an explicit allowedFlows list."
+                            .into(),
+                    );
+                }
+            }
+            if !has_token && !anonymous && !admin_session {
                 return Err("runnerEndpoint requires a token unless allowUnauthenticated is explicitly true.".into());
             }
         }
@@ -193,14 +218,20 @@ async fn dispatch(State(service): State<Arc<HttpService>>, request: Request) -> 
                 .get("runnerEndpoint")
                 .filter(|value| value.get("enabled") == Some(&Value::Bool(true)))
             {
-                let result = remote(
+                let mut result = remote(
                     service.engine.clone(),
                     &service.metadata,
                     endpoint,
                     &parts.headers,
                     body,
+                    parts.extensions.get::<MountedAdminSession>().is_some(),
                 )
                 .await;
+                if allows_admin_session(endpoint) {
+                    result
+                        .headers_mut()
+                        .insert("cache-control", HeaderValue::from_static("no-store"));
+                }
                 return cors(input, &parts.headers, result, false);
             }
         }
@@ -259,19 +290,33 @@ async fn execute(
         .map_err(|_| "Flow execution failed.".to_owned())?
 }
 
+fn allows_admin_session(endpoint: &Value) -> bool {
+    endpoint["allowAdminSession"] == Value::Bool(true)
+}
+
 async fn remote(
     engine: Arc<Engine>,
     metadata: &Option<Value>,
     endpoint: &Value,
     headers: &HeaderMap,
     body: Value,
+    authenticated_admin: bool,
 ) -> Response {
-    if let Some(token) = endpoint.get("token").and_then(Value::as_str) {
-        let supplied = header(headers, "authorization")
-            .and_then(|value| value.strip_prefix("Bearer "))
-            .unwrap_or("");
-        if !bool::from(supplied.as_bytes().ct_eq(token.as_bytes())) {
-            return error(401, "Unauthorized.");
+    let admin_session = allows_admin_session(endpoint);
+    if !(admin_session && authenticated_admin) {
+        if let Some(token) = endpoint
+            .get("token")
+            .and_then(Value::as_str)
+            .filter(|token| !token.is_empty())
+        {
+            let supplied = header(headers, "authorization")
+                .and_then(|value| value.strip_prefix("Bearer "))
+                .unwrap_or("");
+            if !bool::from(supplied.as_bytes().ct_eq(token.as_bytes())) {
+                return error(401, "Unauthorized.");
+            }
+        } else if admin_session {
+            return error(401, "Sign in to RuleLoom.");
         }
     }
     let Some(flow) = body

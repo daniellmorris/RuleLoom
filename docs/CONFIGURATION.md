@@ -28,6 +28,7 @@ inputs:                   # optional; defaults to []
         enabled: true
         token: "${secrets.RUNNER_TOKEN}"
         allowedFlows: [dashboard-data]
+        allowAdminSession: true  # optional for mounted, same-origin dashboards
         allowSimulation: false
         maxTraceEvents: 1000
         maxCallDepth: 8
@@ -312,7 +313,7 @@ to keep multiple HTTP listeners on separate sockets.
 - `config.basePath` – optional route prefix (defaults to `/`).
 - `config.bodyLimit` – request-size limit (string like `1mb` or numeric byte value).
 - `config.corsOrigins` / `config.corsMethods` / `config.corsAllowedHeaders` – optional CORS allowlists (string or array; comma-separated strings are accepted).
-- `config.runnerEndpoint` – opt-in `POST /__ruleloom/run` endpoint. An enabled endpoint requires a Bearer `token` unless `allowUnauthenticated: true` is explicitly set for isolated development. Use `allowedFlows` to expose only read-only dashboard/query flows. `allowSimulation` controls remote simulation; trace and call-depth limits bound chained requests.
+- `config.runnerEndpoint` – opt-in `POST /__ruleloom/run` endpoint. An enabled endpoint accepts a Bearer `token`. For an orchestrator-mounted runner, set `allowAdminSession: true` to also accept the existing RuleLoom admin sign-in cookie on same-origin requests. This mode requires a nonempty `allowedFlows` list. Choose only read-only dashboard and query flows. To use the sign-in session alone, omit `token`. Configure the dashboard's flow endpoint as the same-origin path `/<runner-base>/__ruleloom/run`. `allowUnauthenticated: true` is for isolated development and cannot be combined with `allowAdminSession`. `allowSimulation` controls remote simulation. Trace and call-depth limits bound chained requests.
 - `triggers` – array of route descriptors:
   - `method` – HTTP verb (defaults to `post`).
   - `path` – route pattern, such as `/orders/:id`.

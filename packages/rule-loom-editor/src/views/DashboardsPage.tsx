@@ -56,7 +56,7 @@ const DashboardsPage: React.FC<DashboardsPageProps> = ({ registry, onReloadPlugi
             className="input dashboard-token"
             type="password"
             value={runnerToken}
-            placeholder="Dashboard runner token"
+            placeholder="Dashboard runner token (optional)"
             aria-label="Dashboard runner token"
             autoComplete="off"
             onChange={(event) => setRunnerToken(event.target.value)}

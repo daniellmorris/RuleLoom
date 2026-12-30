@@ -18,7 +18,7 @@ use storage::Store;
 
 use crate::{
     config::{load_config_detailed, load_release_config, ConfigError},
-    runner::{mounted_http, Runner, Scheduler},
+    runner::{mounted_http, MountedAdminSession, Runner, Scheduler},
     yaml::{parse_document, read_yaml},
     NativePlugins,
 };
@@ -343,7 +343,7 @@ async fn dispatch_inner(state: Arc<App>, mut request: Request) -> Response {
             .into_response();
     }
     if method == Method::GET && path == "/api/meta" {
-        let mut result = json!({"name": "rule-loom-orchestrator", "version": "0.1.0", "storage": state.store.driver()});
+        let mut result = json!({"name": "rule-loom-orchestrator", "version": env!("CARGO_PKG_VERSION"), "storage": state.store.driver()});
         if let Ok(commit) = std::env::var("RULE_LOOM_COMMIT_SHA") {
             result["commit"] = json!(commit);
         }
@@ -405,6 +405,14 @@ async fn dispatch_inner(state: Arc<App>, mut request: Request) -> Response {
     let Ok(uri) = new_path.parse::<Uri>() else {
         return error(400, "Invalid request path.");
     };
+    if method == Method::POST
+        && state
+            .admin
+            .as_ref()
+            .is_some_and(|admin| admin.cookie_authorized(&request))
+    {
+        request.extensions_mut().insert(MountedAdminSession);
+    }
     *request.uri_mut() = uri;
     let started = std::time::Instant::now();
     let response = app
@@ -694,7 +702,7 @@ fn prepare_version(
         snapshot.map(|release| &release.pins),
     )?;
     if let Some(sources) = sources {
-        crate::runner::validate_project_routes(&document, &sources)?;
+        crate::runner::validate_project_routes(&document, &sources, true)?;
         if document["inputs"].as_array().is_some_and(|inputs| {
             inputs
                 .iter()

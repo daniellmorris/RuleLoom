@@ -15,6 +15,7 @@ it('authorizes only explicitly enabled dashboard flows with a same-origin admin 
     env: {
       ...process.env,
       RULE_LOOM_STORAGE_DRIVER: 'memory',
+      RULE_LOOM_BIND_HOST: '127.0.0.1',
       RULE_LOOM_ADMIN_USERNAME: credentials.username,
       RULE_LOOM_ADMIN_PASSWORD: credentials.password,
       RULE_LOOM_JWT_SECRET: 'test-dashboard-session-signing-secret',
@@ -26,6 +27,7 @@ it('authorizes only explicitly enabled dashboard flows with a same-origin admin 
     const [line] = await once(reader, 'line', { signal: AbortSignal.timeout(8000) });
     const port = String(line).match(/:(\d+)$/)?.[1];
     expect(port).toBeTruthy();
+    expect(line).toBe(`Orchestrator listening on 127.0.0.1:${port}`);
     const origin = `http://127.0.0.1:${port}`;
     const post = (path: string, data: unknown, headers: Record<string, string> = {}) =>
       fetch(origin + path, {

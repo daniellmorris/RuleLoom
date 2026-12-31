@@ -1,5 +1,10 @@
 # RuleLoom Configuration How-To
 
+Set `RULE_LOOM_BIND_HOST` to an IPv4 or IPv6 address to control where the
+orchestrator listens. The default is `0.0.0.0`. The Docker health check
+uses the same address, so a host-networked orchestrator can capture LAN
+traffic and serve HTTP on a dedicated interface.
+
 This guide walks through the YAML schema understood by the Rust runner. It is designed to be precise enough for AI tooling (or humans) to generate valid configs.
 
 > **Orchestrator storage:** The orchestrator stores runner documents in a portable file workspace by default. Its `storage.driver` can be `file`, `memory`, or `sqlite`. For SQLite, set `storage.databaseUrl` or `RULE_LOOM_DATABASE_URL` to a `file:` URL. The schema is initialized automatically.

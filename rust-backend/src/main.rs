@@ -69,12 +69,19 @@ fn run(args: Vec<OsString>) -> Result<(), String> {
                 .filter(|port| *port > 0)
                 .unwrap_or(4100),
         };
+        let host = match std::env::var("RULE_LOOM_BIND_HOST") {
+            Ok(host) => host
+                .parse::<std::net::IpAddr>()
+                .map_err(|_| "RULE_LOOM_BIND_HOST must be an IPv4 or IPv6 address.")?,
+            Err(std::env::VarError::NotPresent) => std::net::Ipv4Addr::UNSPECIFIED.into(),
+            Err(error) => return Err(format!("Invalid RULE_LOOM_BIND_HOST: {error}")),
+        };
         return tokio::runtime::Builder::new_multi_thread()
             .enable_all()
             .build()
             .map_err(|error| error.to_string())?
             .block_on(async {
-                let listener = tokio::net::TcpListener::bind(("0.0.0.0", port))
+                let listener = tokio::net::TcpListener::bind((host, port))
                     .await
                     .map_err(|error| error.to_string())?;
                 println!(

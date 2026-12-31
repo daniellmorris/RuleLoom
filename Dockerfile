@@ -39,7 +39,9 @@ COPY plugins /app/plugins
 COPY docker/orchestrator.yaml docker/runner.yaml /app/config/
 EXPOSE 4100
 HEALTHCHECK --interval=15s --timeout=5s --start-period=20s --retries=5 \
-  CMD curl -fsS "http://127.0.0.1:${PORT}/__ruleloom/health" >/dev/null
+  CMD host="${RULE_LOOM_BIND_HOST:-127.0.0.1}"; \
+    case "$host" in 0.0.0.0) host=127.0.0.1 ;; ::) host="[::1]" ;; *:*) host="[$host]" ;; esac; \
+    curl --noproxy '*' -fsS "http://$host:${PORT}/__ruleloom/health" >/dev/null
 
 ENTRYPOINT ["rule-loom-backend"]
 CMD ["orchestrate", "/app/config/orchestrator.yaml"]

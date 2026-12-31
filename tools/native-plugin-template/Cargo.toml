@@ -1,0 +1,21 @@
+[package]
+name = "@NAME@"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[lib]
+crate-type = ["cdylib"]
+
+[features]
+metadata = ["dep:serde_json", "dep:serde_yaml", "dep:sha2"]
+
+[[bin]]
+name = "plugin-metadata"
+required-features = ["metadata"]
+
+[dependencies]
+ruleloom-native-input-abi = { path = "vendor/ruleloom-native-input-abi" }
+serde_json = { version = "1", optional = true }
+serde_yaml = { version = "0.9", optional = true }
+sha2 = { version = "0.10", optional = true }

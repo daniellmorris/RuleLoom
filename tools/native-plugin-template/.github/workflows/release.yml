@@ -1,0 +1,67 @@
+name: Release native input
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    strategy:
+      matrix:
+        include:
+          - runner: ubuntu-22.04
+            target: x86_64-unknown-linux-gnu
+            prefix: lib
+            suffix: so
+          - runner: ubuntu-22.04-arm
+            target: aarch64-unknown-linux-gnu
+            prefix: lib
+            suffix: so
+          - runner: macos-15-intel
+            target: x86_64-apple-darwin
+            prefix: lib
+            suffix: dylib
+          - runner: macos-15
+            target: aarch64-apple-darwin
+            prefix: lib
+            suffix: dylib
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup toolchain install stable --profile minimal --target "${{ matrix.target }}"
+      - run: cargo +stable test --locked --target "${{ matrix.target }}"
+      - run: cargo +stable build --locked --release --lib --target "${{ matrix.target }}"
+      - run: |
+          mkdir -p dist
+          cp "target/${{ matrix.target }}/release/${{ matrix.prefix }}@CRATE@.${{ matrix.suffix }}" \
+            "dist/@NAME@-${{ matrix.target }}.${{ matrix.suffix }}"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: native-${{ matrix.target }}
+          path: dist/*
+          if-no-files-found: error
+
+  publish:
+    needs: build
+    runs-on: ubuntu-22.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: native-*
+          merge-multiple: true
+          path: dist
+      - name: Generate release catalog and runner config
+        run: |
+          cargo run --locked --features metadata --bin plugin-metadata -- "$GITHUB_REPOSITORY" dist
+          grep -Fx "    tag: $GITHUB_REF_NAME" ruleloom.plugins.yaml
+      - name: Publish release assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" --verify-tag --generate-notes dist/* ruleloom.manifest.yaml ruleloom.plugins.yaml examples/runner.yaml

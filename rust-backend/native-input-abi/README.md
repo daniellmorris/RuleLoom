@@ -64,3 +64,36 @@ asset and use [the pinned GitHub Release source](../../docs/CONFIGURATION.md#nat
 The ABI passes typed values and function pointers. It does not use a serialized
 configuration or event protocol. Keep the exported v1 layouts and semantics
 compatible. Publish incompatible changes under a new versioned symbol.
+
+## Scaffold a Rust input plugin
+
+From the RuleLoom checkout, run:
+
+```sh
+python3 tools/new-native-plugin.py OWNER/my-input ../my-input
+```
+
+The new crate vendors the ABI and includes a starter that emits one event on
+startup. Edit `src/input_type.rs` to describe its editor fields and example
+values. The ABI descriptor uses the same input type constant. Metadata is
+generated at build/publish time and the runner still calls the typed C ABI.
+
+Regenerate the local manifest, catalog and runner example from the plugin
+directory:
+
+```sh
+cargo run --locked --features metadata --bin plugin-metadata -- OWNER/my-input
+```
+
+The local catalog selects a library installed in `RULELOOM_NATIVE_INPUT_DIR`.
+To publish, tag the crate with its Cargo version prefixed by `v`. The generated
+workflow builds Linux GNU and macOS libraries for x86-64 and ARM64, computes
+per-target checksums and attaches the catalog, manifest, and runner YAML to the
+release. Serve the catalog and manifest together at browser-readable URLs
+when using the editor's Plugins panel. For private plugins, these can be served
+internally while the runner uses its own GitHub credentials and repo allowlist
+to download the binary.
+
+To generate metadata for an existing release, pass a runner YAML with the
+matching pinned release as the final generator argument. The generator reuses
+that release's tag and checksums.

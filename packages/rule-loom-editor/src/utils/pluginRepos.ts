@@ -9,12 +9,22 @@ export type GithubPluginSpec = {
   name?: string;
 };
 
+export type GithubReleasePluginSpec = {
+  source: 'github-release';
+  repo: string;
+  tag: string;
+  name: string;
+  integrity: Record<string, string>;
+};
+
 export type RepoPluginEntry = {
   id: string;
   name: string;
   description?: string;
   manifestUrl: string;
   github?: GithubPluginSpec;
+  githubRelease?: GithubReleasePluginSpec;
+  native?: string;
 };
 
 export type RepoManifest = {
@@ -47,7 +57,14 @@ export function parseRepoManifest(raw: string, repoUrl: string): RepoManifest {
       if (!id || !manifest) return null;
       const manifestUrl = new URL(manifest, repoUrl).href;
       const github = p.github === undefined ? undefined : parseGithubSpec(p.github, id, name);
-      return { id, name, description, manifestUrl, github };
+      if ([p.github, p.githubRelease, p.native].filter((source) => source !== undefined).length > 1) {
+        throw new Error(`Plugin "${id}" declares multiple sources.`);
+      }
+      if (p.native !== undefined && (typeof p.native !== 'string' || !/^[A-Za-z0-9_-]{1,128}$/.test(p.native))) {
+        throw new Error(`Plugin "${id}" has an invalid native library name.`);
+      }
+      const githubRelease = p.githubRelease === undefined ? undefined : parseGithubReleaseSpec(p.githubRelease, id);
+      return { id, name, description, manifestUrl, github, githubRelease, native: p.native };
     })
     .filter(Boolean) as RepoPluginEntry[];
 
@@ -71,6 +88,20 @@ function parseGithubSpec(value: unknown, id: string, name: string): GithubPlugin
     throw new Error(`Plugin "${id}" has an invalid GitHub integrity digest.`);
   }
   return { source: "github", repo: value.repo, ref: value.ref, path: value.path, integrity: value.integrity, name };
+}
+
+function parseGithubReleaseSpec(value: unknown, id: string): GithubReleasePluginSpec {
+  const component = /^[a-zA-Z0-9_.-]+$/;
+  if (!isRecord(value) || typeof value.repo !== 'string'
+    || !/^[a-zA-Z0-9_.-]+\/[a-zA-Z0-9_.-]+$/.test(value.repo)
+    || typeof value.tag !== 'string' || !component.test(value.tag)
+    || typeof value.name !== 'string' || !component.test(value.name) || value.name.length > 128
+    || !isRecord(value.integrity) || Object.keys(value.integrity).length === 0
+    || Object.entries(value.integrity).some(([target, digest]) =>
+      !component.test(target) || typeof digest !== 'string' || !/^sha256-[a-fA-F0-9]{64}$/.test(digest))) {
+    throw new Error(`Plugin "${id}" requires a native GitHub repo, tag, name and per-target SHA-256 digests.`);
+  }
+  return { source: 'github-release', repo: value.repo, tag: value.tag, name: value.name, integrity: value.integrity };
 }
 
 export function githubMetadataUrl(spec: GithubPluginSpec): string {

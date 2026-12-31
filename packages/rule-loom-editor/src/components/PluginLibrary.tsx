@@ -18,15 +18,16 @@ function bundledManifest(url: string): { path: string; text: string } | undefine
   return { text, path: `.${parsed.pathname.slice(0, -"/ruleloom.manifest.yaml".length)}` };
 }
 
-function pluginSpec(repoUrl: string, { manifestUrl, name, github }: RepoPluginEntry) {
+function pluginSpec(repoUrl: string, { manifestUrl, name, github, githubRelease, native }: RepoPluginEntry) {
   if (repoUrl === CORE_REPO_URL) {
     const plugin = bundledManifest(manifestUrl);
     if (plugin) return { source: "file", path: plugin.path };
   }
-  return github ?? deriveGithubSpec(manifestUrl, name);
+  if (native) return { source: "native", name: native };
+  return githubRelease ?? github ?? deriveGithubSpec(manifestUrl, name);
 }
 
-function pluginSpecKey(spec: { source: string; path?: string; repo?: string; ref?: string; name?: string }) {
+function pluginSpecKey(spec: { source: string; path?: string; repo?: string; ref?: string; tag?: string; name?: string }) {
   if (spec.source === "file" && spec.path) {
     const path = spec.path.replace(/^\.\//, "").replace(/\/+$/, "").replace(/\/ruleloom\.manifest\.yaml$/, "");
     return `file:${path}`;
@@ -36,6 +37,10 @@ function pluginSpecKey(spec: { source: string; path?: string; repo?: string; ref
     return `file:plugins/${spec.name}`;
   }
   if (spec.source === "github") return `github:${spec.repo}@${spec.ref}:${spec.path ?? ""}`;
+  if (spec.source === 'native' && spec.name) return `native:${spec.name}`;
+  if (spec.source === 'github-release' && spec.repo && spec.tag && spec.name) {
+    return `github-release:${spec.repo}@${spec.tag}:${spec.name}`;
+  }
   return undefined;
 }
 
@@ -74,7 +79,6 @@ const PluginLibrary: React.FC = () => {
   const removeRepoInStore = useCatalogStore((s) => s.removeRepo);
   const selectedPlugins = useCatalogStore((s) => s.selectedPlugins);
   const setSelectedPlugins = useCatalogStore((s) => s.setSelectedPlugins);
-  const addPlugin = useAppStore((s) => s.addPlugin);
   const setPlugins = useAppStore((s) => s.setPlugins);
   const appPlugins = useAppStore((s) => s.app.plugins);
   const [openRepo, setOpenRepo] = useState<string | null>(null);
@@ -108,15 +112,21 @@ const PluginLibrary: React.FC = () => {
       if (state.status !== "ready") return;
       for (const entry of state.manifest.plugins) {
         const spec = pluginSpec(repoUrl, entry);
-        const key = spec?.source === "github" && pluginSpecKey(spec);
+        const key = (spec?.source === 'github' || spec?.source === 'github-release' || spec?.source === 'native') && pluginSpecKey(spec);
         if (key) candidates.set(key, entry.manifestUrl);
       }
     });
     const configured = new Map<string, string>();
     for (const spec of appPlugins) {
-      if (spec?.source !== "github" || !spec.repo || !spec.ref) continue;
-      const source = pluginSpecKey(spec)!;
-      configured.set(source, candidates.get(source) ?? githubMetadataUrl(spec as GithubPluginSpec));
+      const source = pluginSpecKey(spec);
+      if (!source) continue;
+      const catalogUrl = candidates.get(source);
+      if ((spec.source === 'github-release' || spec.source === 'native') && catalogUrl) {
+        configured.set(source, catalogUrl);
+      }
+      if (spec.source === 'github' && spec.repo && spec.ref) {
+        configured.set(source, catalogUrl ?? githubMetadataUrl(spec as GithubPluginSpec));
+      }
     }
     const removed = [...loadedGithubSources.current.keys()].filter((key) => !configured.has(key));
     if (removed.length) removeSources(removed);

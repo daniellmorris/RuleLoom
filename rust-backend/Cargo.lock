@@ -2770,7 +2770,7 @@ dependencies = [
 
 [[package]]
 name = "rule-loom-backend"
-version = "0.1.2"
+version = "0.1.4"
 dependencies = [
  "aws-sdk-s3",
  "axum",

@@ -15,11 +15,17 @@ async function run(name: string, state: unknown, flow = name): Promise<BrowserSi
 
 describe('Rust browser WASM engine', () => {
   it('classifies the demo fleet and applies a user-supplied latency threshold', async () => {
-    const config = await readFile(new URL('../../packages/rule-loom-editor/src/demo/demo.yaml', import.meta.url), 'utf8');
+    const config = await readFile(new URL('../../examples/configs/service-health-triage.yaml', import.meta.url), 'utf8');
     const triage = (state: unknown): BrowserSimulationResult =>
       JSON.parse(simulate(config, 'triage-fleet', JSON.stringify(state)));
 
-    const baseline = triage({});
+    const services = [
+      { service: 'checkout', reachable: true, latencyMs: 640 },
+      { service: 'payments', reachable: false, latencyMs: null },
+      { service: 'search', reachable: false, latencyMs: null, maintenance: true },
+      { service: 'catalog', reachable: true, latencyMs: 84 },
+    ];
+    const baseline = triage({ request: { body: { services } } });
     expect(baseline.error).toBeUndefined();
     expect(baseline.result?.state.response).toMatchObject({
       status: 200,
@@ -32,8 +38,18 @@ describe('Rust browser WASM engine', () => {
         ],
       },
     });
-    expect(triage({ request: { body: { thresholdMs: 800 } } }).result?.state.response).toMatchObject({
+    expect(triage({ request: { body: { services, thresholdMs: 800 } } }).result?.state.response).toMatchObject({
       body: { rows: expect.arrayContaining([{ Service: 'checkout', Status: 'healthy', 'Latency (ms)': 640, Action: 'Record check' }]) },
+    });
+  });
+
+  it('rejects an empty health-report batch without returning sample data', async () => {
+    const config = await readFile(new URL('../../examples/configs/service-health-triage.yaml', import.meta.url), 'utf8');
+    const report: BrowserSimulationResult = JSON.parse(simulate(config, 'triage-fleet', '{}'));
+    expect(report.error).toBeUndefined();
+    expect(report.result?.state.response).toMatchObject({
+      status: 422,
+      body: { error: 'Supply a nonempty services array under request.body' },
     });
   });
 

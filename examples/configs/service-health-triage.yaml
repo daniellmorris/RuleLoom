@@ -1,0 +1,126 @@
+version: 1
+secrets:
+  env:
+    TRIAGE_TOKEN: RULE_LOOM_TRIAGE_TOKEN
+plugins:
+  - source: file
+    path: ../../plugins/rule-loom-core
+  - source: file
+    path: ../../plugins/rule-loom-plugin-http
+inputs:
+  - type: http
+    id: health-reports
+    config:
+      host: 127.0.0.1
+      port: 4310
+      bodyLimit: 64kb
+      runnerEndpoint:
+        enabled: true
+        token: ${secrets.TRIAGE_TOKEN}
+        allowedFlows: [triage-fleet, triage-service]
+    triggers:
+      - { method: get, path: /healthz, flow: health-status }
+closures:
+  - type: flow
+    name: classify-service
+    steps:
+      - closure: core.includes
+        assign: reachabilityReported
+        parameters: { collection: [true, false], value: '${state.currentItem.reachable}' }
+      - type: branch
+        cases:
+          - label: Reachability missing or invalid
+            when:
+              - closure: core.equals
+                parameters: { left: '${state.reachabilityReported}', right: false }
+            then:
+              - closure: core.assign
+                parameters: { target: decision, value: { status: unknown, action: Check report } }
+          - label: Maintenance window
+            when:
+              - closure: core.equals
+                parameters: { left: '${state.currentItem.maintenance}', right: true }
+            then:
+              - closure: core.assign
+                parameters: { target: decision, value: { status: maintenance, action: Suppress paging } }
+          - label: Service unreachable
+            when:
+              - closure: core.equals
+                parameters: { left: '${state.currentItem.reachable}', right: false }
+            then:
+              - closure: core.assign
+                parameters: { target: decision, value: { status: critical, action: Page on-call } }
+          - label: Above latency threshold
+            when:
+              - closure: core.greater-than
+                parameters: { left: '${state.currentItem.latencyMs}', right: '${state.thresholdMs}' }
+            then:
+              - closure: core.assign
+                parameters: { target: decision, value: { status: degraded, action: Queue investigation } }
+        otherwise:
+          - closure: core.assign
+            parameters: { target: decision, value: { status: healthy, action: Record check } }
+flows:
+  - name: triage-fleet
+    steps:
+      - closure: core.assign
+        parameters: { target: thresholdMs, value: 300 }
+      - closure: core.assign
+        when:
+          closure: core.truthy
+          parameters: { value: '${state.request.body.thresholdMs}' }
+        parameters: { target: thresholdMs, value: '${state.request.body.thresholdMs}' }
+      - closure: core.assign
+        parameters: { target: rows, value: [] }
+      - closure: core.for-each
+        parameters:
+          collection: ${state.request.body.services}
+          steps:
+            - closure: classify-service
+            - closure: core.assign
+              parameters:
+                target: rows.${state.currentIndex}
+                value:
+                  Service: ${state.currentItem.service}
+                  Status: ${state.decision.status}
+                  Latency (ms): ${state.currentItem.latencyMs}
+                  Action: ${state.decision.action}
+      - closure: core.length
+        assign: reportCount
+        parameters: { target: rows }
+      - type: branch
+        cases:
+          - label: No service reports
+            when:
+              - closure: core.equals
+                parameters: { left: '${state.reportCount}', right: 0 }
+            then:
+              - closure: core.respond
+                parameters:
+                  status: 422
+                  body: { error: Supply a nonempty services array under request.body }
+        otherwise:
+          - closure: core.respond
+            parameters:
+              status: 200
+              body:
+                columns: [Service, Status, Latency (ms), Action]
+                rows: ${state.rows}
+  - name: triage-service
+    steps:
+      - closure: core.assign
+        parameters: { target: currentItem, value: '${state.request.body.service}' }
+      - closure: core.assign
+        parameters: { target: thresholdMs, value: 300 }
+      - closure: classify-service
+      - closure: core.respond
+        parameters:
+          status: 200
+          body:
+            service: ${state.currentItem.service}
+            status: ${state.decision.status}
+            action: ${state.decision.action}
+  - name: health-status
+    steps:
+      - closure: core.respond
+        parameters: { status: 200, body: { status: ready } }

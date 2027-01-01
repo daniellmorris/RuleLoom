@@ -21,7 +21,8 @@ runner with two HTTP routes and a reusable triage closure.
    Change the workflow in the editor and use **Deploy** to try it on the mock runner.
 
 The actions describe what an operator would do. The demo runs with sample data,
-and reloading restores the example runner.
+and reloading restores the example runner. Use the
+[standalone triage runner](service-health-triage.md) to classify reports from a real monitor.
 
 ## Build and run
 

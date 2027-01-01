@@ -42,6 +42,7 @@ nav:
   - Guides:
       - Deploy and roll back: deployment.md
       - Simulate in the browser: BROWSER_SIMULATOR.md
+      - Triage real service health reports: service-health-triage.md
       - Connect Codex or Claude Code: assistant.md
       - Troubleshoot dashboard data: dashboard-data.md
   - Reference:

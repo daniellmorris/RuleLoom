@@ -1,0 +1,78 @@
+name: Documentation
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ruleloom-docs-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+          cache: pip
+          cache-dependency-path: docs/requirements.txt
+      - run: python -m pip install -r docs/requirements.txt
+      - run: zensical build --clean --strict
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ruleloom-docs
+          path: .docs-build/site/
+          include-hidden-files: true
+          if-no-files-found: error
+
+  publish:
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check whether publishing is configured
+        id: publish
+        env:
+          DEPLOY_KEY: ${{ secrets.RULELOOM_SITE_DEPLOY_KEY }}
+        run: |
+          if [ -n "$DEPLOY_KEY" ]; then
+            echo "enabled=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice::Publishing is disabled until RULELOOM_SITE_DEPLOY_KEY is configured."
+          fi
+      - uses: actions/download-artifact@v4
+        if: steps.publish.outputs.enabled == 'true'
+        with:
+          name: ruleloom-docs
+          path: site
+      - name: Check out the public website
+        if: steps.publish.outputs.enabled == 'true'
+        uses: actions/checkout@v4
+        with:
+          repository: daniellmorris/daniellmorris.github.io
+          ref: main
+          path: website
+          ssh-key: ${{ secrets.RULELOOM_SITE_DEPLOY_KEY }}
+      - name: Publish the RuleLoom docs subpath
+        if: steps.publish.outputs.enabled == 'true'
+        run: |
+          target=public/ruleloom/docs
+          mkdir -p "website/$target"
+          rsync -a --delete site/ "website/$target/"
+          git -C website add -A -- "$target"
+          if ! git -C website diff --cached --quiet; then
+            git -C website config user.name "RuleLoom docs publisher"
+            git -C website config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git -C website commit -m "Publish RuleLoom docs from ${GITHUB_SHA}"
+            git -C website pull --rebase origin main
+            git -C website push origin HEAD:main
+          fi

@@ -92,7 +92,7 @@ Plugins can be loaded from these sources:
 - `github` – GitHub repo + ref (branch/tag/commit) + optional path.
 - `npm` / `store` – find a local manifest by package name. This does not install packages or enforce versions.
 - `config` – YAML/JSON with `closures:` (safe, no JS).
-- `native` – operator-installed shared-library input using the [RuleLoom native input ABI](../rust-backend/native-input-abi/README.md).
+- `native` – operator-installed shared-library input using the [RuleLoom native input ABI](https://github.com/daniellmorris/RuleLoom/blob/main/rust-backend/native-input-abi/README.md).
 - `github-release` – fetch a pinned shared-library input from an allowlisted GitHub Release.
 
 Example GitHub plugin spec:
@@ -567,6 +567,6 @@ flows:
 
 ## Putting It All Together
 
-See [the sample HTTP runner](../docker/runner.yaml) and [integration fixtures](../tests/integration/configs/) for runnable configs.
+See [the sample HTTP runner](https://github.com/daniellmorris/RuleLoom/blob/main/docker/runner.yaml) and [integration fixtures](https://github.com/daniellmorris/RuleLoom/tree/main/tests/integration/configs) for runnable configs.
 
-The runner schema is defined in [the Rust config module](../rust-backend/src/config.rs).
+The runner schema is defined in [the Rust config module](https://github.com/daniellmorris/RuleLoom/blob/main/rust-backend/src/config.rs).

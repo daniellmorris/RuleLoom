@@ -1,0 +1,54 @@
+site_name: RuleLoom Docs
+site_description: Build, simulate, and deploy YAML workflows.
+site_url: !ENV [DOCS_SITE_URL, 'https://daniellmorris.com/ruleloom/docs/']
+repo_url: https://github.com/daniellmorris/RuleLoom
+repo_name: RuleLoom on GitHub
+site_dir: .docs-build/site
+exclude_docs: |
+  /ROADMAP/
+  /SCREENSHOTS.md
+  /requirements.txt
+theme:
+  variant: modern
+  font: false
+  palette:
+    - scheme: slate
+      primary: indigo
+      accent: cyan
+      toggle: {icon: material/white-balance-sunny, name: Switch to light mode}
+    - scheme: default
+      primary: indigo
+      accent: cyan
+      toggle: {icon: material/weather-night, name: Switch to dark mode}
+  views:
+    - navigation.tabs
+    - navigation.sections
+    - navigation.top
+    - navigation.footer
+    - search.suggest
+    - search.highlight
+    - content.code.copy
+plugins: [search]
+markdown_extensions:
+  - tables
+  - toc: {permalink: true}
+  - pymdownx.highlight
+  - pymdownx.superfences
+validation:
+  links: {not_found: warn, anchors: warn, unrecognized_links: warn}
+nav:
+  - Home: index.md
+  - Get started: quickstart.md
+  - Guides:
+      - Deploy and roll back: deployment.md
+      - Simulate in the browser: BROWSER_SIMULATOR.md
+      - Connect Codex or Claude Code: assistant.md
+      - Troubleshoot dashboard data: dashboard-data.md
+  - Reference:
+      - Runner configuration: CONFIGURATION.md
+      - Orchestrator HTTP API: api.md
+      - Architecture: ARCHITECTURE.md
+      - Backend test coverage: RUST_BACKEND_PARITY.md
+      - Runner storage decision: decisions/001-runner-document-storage.md
+  - Contribute:
+      - Build and publish the docs: documentation.md

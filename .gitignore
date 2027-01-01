@@ -16,3 +16,5 @@ yarn-error.log*
 /rust-backend/target/
 
 /packages/rule-loom-editor/generated/wasm/
+
+/.docs-build/

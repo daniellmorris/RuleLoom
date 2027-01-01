@@ -14,6 +14,29 @@ async function run(name: string, state: unknown, flow = name): Promise<BrowserSi
 }
 
 describe('Rust browser WASM engine', () => {
+  it('classifies the demo fleet and applies a user-supplied latency threshold', async () => {
+    const config = await readFile(new URL('../../packages/rule-loom-editor/src/demo/demo.yaml', import.meta.url), 'utf8');
+    const triage = (state: unknown): BrowserSimulationResult =>
+      JSON.parse(simulate(config, 'triage-fleet', JSON.stringify(state)));
+
+    const baseline = triage({});
+    expect(baseline.error).toBeUndefined();
+    expect(baseline.result?.state.response).toMatchObject({
+      status: 200,
+      body: {
+        rows: [
+          { Service: 'checkout', Status: 'degraded', Action: 'Queue investigation' },
+          { Service: 'payments', Status: 'critical', Action: 'Page on-call' },
+          { Service: 'search', Status: 'maintenance', Action: 'Suppress paging' },
+          { Service: 'catalog', Status: 'healthy', Action: 'Record check' },
+        ],
+      },
+    });
+    expect(triage({ request: { body: { thresholdMs: 800 } } }).result?.state.response).toMatchObject({
+      body: { rows: expect.arrayContaining([{ Service: 'checkout', Status: 'healthy', 'Latency (ms)': 640, Action: 'Record check' }]) },
+    });
+  });
+
   it('branches using seeded mock HTTP data and returns trace events', async () => {
     const review = await run('review-order', { request: { body: { total: 125, customer: 'Ada' } } });
     expect(review.error).toBeUndefined();

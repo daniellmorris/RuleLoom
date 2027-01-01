@@ -4,38 +4,116 @@ plugins:
     path: ./plugins/rule-loom-core
 inputs:
   - type: http
+    id: health-reports
+    config:
+      runnerEndpoint:
+        enabled: true
+        allowAdminSession: true
+        allowedFlows: [triage-fleet]
     triggers:
-      - method: post
-        path: /echo
-        flow: echo-request
-      - method: post
-        path: /orders
-        flow: review-order
-flows:
-  - name: echo-request
+      - { method: post, path: /health/batch, flow: triage-fleet }
+      - { method: post, path: /health/check, flow: triage-service }
+closures:
+  - type: flow
+    name: classify-service
     steps:
+      - type: branch
+        cases:
+          - label: Maintenance window
+            when:
+              - closure: core.truthy
+                parameters: { value: '${state.currentItem.maintenance}' }
+            then:
+              - closure: core.assign
+                parameters: { target: decision, value: { status: maintenance, action: Suppress paging } }
+          - label: Service unreachable
+            when:
+              - closure: core.equals
+                parameters: { left: '${state.currentItem.reachable}', right: false }
+            then:
+              - closure: core.assign
+                parameters: { target: decision, value: { status: critical, action: Page on-call } }
+          - label: Above latency threshold
+            when:
+              - closure: core.greater-than
+                parameters: { left: '${state.currentItem.latencyMs}', right: '${state.thresholdMs}' }
+            then:
+              - closure: core.assign
+                parameters: { target: decision, value: { status: degraded, action: Queue investigation } }
+        otherwise:
+          - closure: core.assign
+            parameters: { target: decision, value: { status: healthy, action: Record check } }
+flows:
+  - name: triage-fleet
+    steps:
+      - closure: core.assign
+        parameters:
+          target: checks
+          value:
+            - { service: checkout, reachable: true, latencyMs: 640 }
+            - { service: payments, reachable: false, latencyMs: null }
+            - { service: search, reachable: false, latencyMs: null, maintenance: true }
+            - { service: catalog, reachable: true, latencyMs: 84 }
+      - closure: core.assign
+        when:
+          closure: core.truthy
+          parameters: { value: '${state.request.body.services}' }
+        parameters: { target: checks, value: '${state.request.body.services}' }
+      - closure: core.assign
+        parameters: { target: thresholdMs, value: 300 }
+      - closure: core.assign
+        when:
+          closure: core.truthy
+          parameters: { value: '${state.request.body.thresholdMs}' }
+        parameters: { target: thresholdMs, value: '${state.request.body.thresholdMs}' }
+      - closure: core.assign
+        parameters: { target: rows, value: [] }
+      - closure: core.for-each
+        parameters:
+          collection: ${state.checks}
+          steps:
+            - closure: classify-service
+            - closure: core.assign
+              parameters:
+                target: rows.${state.currentIndex}
+                value:
+                  Service: ${state.currentItem.service}
+                  Status: ${state.decision.status}
+                  Latency (ms): ${state.currentItem.latencyMs}
+                  Action: ${state.decision.action}
       - closure: core.respond
         parameters:
           status: 200
           body:
-            received: ${state.request.body}
-  - name: review-order
+            columns: [Service, Status, Latency (ms), Action]
+            rows: ${state.rows}
+  - name: triage-service
     steps:
-      - closure: core.branch
+      - closure: core.assign
+        parameters: { target: currentItem, value: '${state.request.body.service}' }
+      - closure: core.assign
+        parameters: { target: thresholdMs, value: 300 }
+      - closure: classify-service
+      - closure: core.respond
         parameters:
-          cases:
-            - when:
-                - closure: core.greater-than
-                  parameters:
-                    left: ${state.request.body.total}
-                    right: 100
-              then:
-                - closure: core.respond
-                  parameters:
-                    status: 202
-                    body: { status: review, customer: '${state.request.body.customer}' }
-          otherwise:
-            - closure: core.respond
-              parameters:
-                status: 200
-                body: { status: approved }
+          status: 200
+          body:
+            service: ${state.currentItem.service}
+            status: ${state.decision.status}
+            action: ${state.decision.action}
+dashboards:
+  config:
+    defaultId: fleet-health
+    currentId: fleet-health
+  list:
+    - id: fleet-health
+      name: Fleet health
+      layout:
+        content:
+          - type: TableWidget
+            props:
+              id: service-triage
+              title: Service triage
+              sourceType: flow
+              flowName: triage-fleet
+              flowEndpoint: /__ruleloom/run

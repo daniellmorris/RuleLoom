@@ -6,11 +6,22 @@ state. It returns the final state and up to 250 timing and error trace events. M
 
 ## Try it online
 
-The [RuleLoom demo](https://daniellmorris.com/ruleloom/demo/) opens the editor with
-two sample flows. Select **Simulator** if the panel is closed, choose
-`echo-request` or `review-order`, and select **Run safely**. Change the mock
-order total to 100 or less to see the approval branch. **Runners** and **Deploy**
-use a browser-local API mock. Reloading restores the example runner and flows.
+The [RuleLoom demo](https://daniellmorris.com/ruleloom/demo/) opens a service health
+runner with two HTTP routes and a reusable triage closure.
+
+1. In **Simulator**, run `triage-fleet` to classify four sample service checks.
+   The run covers normal service, high latency, an outage, and a maintenance window.
+2. Change `request.body.thresholdMs` from `300` to `800` and run again.
+   The checkout check moves from degraded to healthy. To supply your own batch,
+   add a `request.body.services` array of service check objects.
+3. Run `triage-service` to classify the single check in `request.body.service`.
+   Set its `reachable` field to `false` to see the paging decision, then add
+   `"maintenance": true` to suppress it.
+4. Open **Dashboards → Fleet health** to see the deployed flow’s output as a table.
+   Change the workflow in the editor and use **Deploy** to try it on the mock runner.
+
+The actions describe what an operator would do. The demo runs with sample data,
+and reloading restores the example runner.
 
 ## Build and run
 

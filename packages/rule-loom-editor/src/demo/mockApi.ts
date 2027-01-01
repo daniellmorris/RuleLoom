@@ -53,9 +53,10 @@ function snapshot(runner: Runner, config: string, id: string = crypto.randomUUID
 const fail = (message: string, status: number) => Response.json({ message }, { status });
 
 export function createDemoFetch(seed: string): typeof fetch {
-  const first = snapshot(describeRunner('example', seed, '/'), seed);
-  const runners = new Map<string, DemoRunner>([['example', { live: first, history: [first] }]]);
+  const first = snapshot(describeRunner('fleet-health', seed, '/'), seed);
+  const runners = new Map<string, DemoRunner>([[first.runner.id, { live: first, history: [first] }]]);
   let nextRunner = 1;
+  let flowRequests = Promise.resolve();
 
   function previewChange(id: string, entry: DemoRunner, change: ReleaseChange) {
     if (change.configPath) throw new Error('Server-side files are unavailable in the browser demo. Use inline YAML.');
@@ -144,7 +145,10 @@ export function createDemoFetch(seed: string): typeof fetch {
           pathname === `${live.runner.basePath.replace(/\/$/, '')}/__ruleloom/run`);
         if (!entry) return fail('Runner was not found.', 404);
         const { flow, state } = await request.json();
-        const report = await runBrowserSimulation({ config: entry.live.config, flow, state: state ?? {} });
+        const config = entry.live.config;
+        const execution = flowRequests.then(() => runBrowserSimulation({ config, flow, state: state ?? {} }));
+        flowRequests = execution.then(() => undefined, () => undefined);
+        const report = await execution;
         if (report.error || !report.result) return fail(report.error ?? 'Flow did not return a result.', 400);
         return Response.json(report.result);
       }

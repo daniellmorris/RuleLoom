@@ -5,7 +5,7 @@ receive HTTP or MQTT messages, connect to WebSocket services, or run on a
 schedule. The React editor includes a browser simulator built from the same
 Rust engine.
 
-See the [documentation index](docs/index.md) for guides and reference material.
+[Try the browser demo](https://daniellmorris.com/ruleloom/demo/) or see the [documentation index](docs/index.md) for guides and reference material.
 
 ## Run the example
 

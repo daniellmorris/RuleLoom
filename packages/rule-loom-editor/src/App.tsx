@@ -9,6 +9,7 @@ import { useFlowStore } from './state/flowStore';
 
 interface AppProps {
   layout?: PuckLayout;
+  initialSimulatorOpen?: boolean;
   registry: ComponentRegistry;
   onReloadPlugins?: () => void;
   pluginErrors?: string[];
@@ -68,7 +69,7 @@ const groupBlocksBySlot = (blocks: PuckBlockDescriptor[]) => {
   return Array.from(slots.entries()).map(([slot, grouped]) => ({ slot, blocks: grouped }));
 };
 
-const App: React.FC<AppProps> = ({ layout, registry, onReloadPlugins, pluginErrors, reloadingPlugins, onUpdateLayout, onOpenRunners }) => {
+const App: React.FC<AppProps> = ({ layout, registry, initialSimulatorOpen = false, onReloadPlugins, pluginErrors, reloadingPlugins, onUpdateLayout, onOpenRunners }) => {
   const appliedLayout = useMemo<PuckLayout>(() => layout ?? (defaultLayout as PuckLayout), [layout]);
   const regions = useMemo(() => appliedLayout.regions ?? appliedLayout.pages?.[0]?.regions ?? [], [appliedLayout]);
   const regionMap = useMemo(() => Object.fromEntries(regions.map((r) => [r.id, r])), [regions]);
@@ -80,7 +81,7 @@ const App: React.FC<AppProps> = ({ layout, registry, onReloadPlugins, pluginErro
   const resolveSlots = (id: LayoutRegionId) => groupBlocksBySlot(resolveRegionBlocks(id));
   const [layoutEditorOpen, setLayoutEditorOpen] = React.useState(false);
   const [compactPanel, setCompactPanel] = React.useState<'sidebar' | 'canvas' | 'inspector' | 'simulator'>('canvas');
-  const [simulatorOpen, setSimulatorOpen] = React.useState(false);
+  const [simulatorOpen, setSimulatorOpen] = React.useState(initialSimulatorOpen);
   const inspectStep = React.useCallback((step: string, flow?: string) => {
     const { flows, closures } = useAppStore.getState().app;
     const hasStep = (definition: (typeof flows)[number]) => buildNodeIndex(definition).byId[step]?.kind === 'step';

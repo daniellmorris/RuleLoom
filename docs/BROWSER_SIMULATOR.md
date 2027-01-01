@@ -4,6 +4,14 @@ The editor runs the Rust flow engine as WebAssembly in a dedicated browser
 worker. The worker receives the current YAML, selected flow, and initial
 state. It returns the final state and up to 250 timing and error trace events. Mock state stays in the worker. For GitHub YAML plugins, the editor sends only the plugin source specification to the orchestrator, which resolves the ref and verifies any configured archive digest.
 
+## Try it online
+
+The [RuleLoom demo](https://daniellmorris.com/ruleloom/demo/) opens the editor with
+two sample flows. Select **Simulator** if the panel is closed, choose
+`echo-request` or `review-order`, and select **Run safely**. Change the mock
+order total to 100 or less to see the approval branch. **Runners** and **Deploy**
+use a browser-local API mock. Reloading restores the example runner and flows.
+
 ## Build and run
 
 Install a Rust toolchain with the browser target and the matching binding

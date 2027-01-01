@@ -37,7 +37,8 @@ const Host: React.FC<{ onSignedOut: () => void }> = ({ onSignedOut }) => {
   const [deploymentNotice, setDeploymentNotice] = useState('');
   const navigate = useCallback((next: Workspace) => {
     if (next !== 'builder') setDeploymentNotice('');
-    const url = next === 'builder' ? '/' : `/#${next}`;
+    const base = import.meta.env.BASE_URL;
+    const url = next === 'builder' ? base : `${base}#${next}`;
     if (window.location.pathname + window.location.hash !== url) {
       if (readWorkspace() === 'deploy' && next !== 'deploy') window.history.replaceState(null, '', url);
       else window.history.pushState(null, '', url);
@@ -98,6 +99,7 @@ const Host: React.FC<{ onSignedOut: () => void }> = ({ onSignedOut }) => {
           <App
             layout={layout}
             registry={registry}
+            initialSimulatorOpen={import.meta.env.MODE === 'demo'}
             onReloadPlugins={reloadPlugins}
             pluginErrors={pluginErrors}
             reloadingPlugins={loadingPlugins}

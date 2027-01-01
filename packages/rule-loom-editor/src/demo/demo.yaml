@@ -1,0 +1,41 @@
+version: 1
+plugins:
+  - source: file
+    path: ./plugins/rule-loom-core
+inputs:
+  - type: http
+    triggers:
+      - method: post
+        path: /echo
+        flow: echo-request
+      - method: post
+        path: /orders
+        flow: review-order
+flows:
+  - name: echo-request
+    steps:
+      - closure: core.respond
+        parameters:
+          status: 200
+          body:
+            received: ${state.request.body}
+  - name: review-order
+    steps:
+      - closure: core.branch
+        parameters:
+          cases:
+            - when:
+                - closure: core.greater-than
+                  parameters:
+                    left: ${state.request.body.total}
+                    right: 100
+              then:
+                - closure: core.respond
+                  parameters:
+                    status: 202
+                    body: { status: review, customer: '${state.request.body.customer}' }
+          otherwise:
+            - closure: core.respond
+              parameters:
+                status: 200
+                body: { status: approved }

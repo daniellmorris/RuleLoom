@@ -15,10 +15,15 @@ Run `zensical build --clean --strict` before opening a pull request. The
 generated files go to `.docs-build/site/`.
 
 The [documentation workflow](https://github.com/daniellmorris/RuleLoom/blob/main/.github/workflows/docs.yml)
-builds an artifact on pull requests and pushes to `main`. Publishing uses a
+builds the docs and browser demo on pull requests and pushes to `main`. Publishing uses a
 dedicated write-enabled deploy key for the
 [personal website repository](https://github.com/daniellmorris/daniellmorris.github.io).
 Store the private key as the RuleLoom Actions secret `RULELOOM_SITE_DEPLOY_KEY`,
-then run the **Documentation** workflow on `main`. The workflow updates
-`public/ruleloom/docs/` in the website repository, and its existing Pages
-workflow serves the files at <https://daniellmorris.com/ruleloom/docs/>.
+then run the **Documentation and demo** workflow on `main`. The workflow updates
+`public/ruleloom/docs/` and `public/ruleloom/demo/` in the website repository.
+Its Pages workflow serves the [docs](https://daniellmorris.com/ruleloom/docs/)
+and [demo](https://daniellmorris.com/ruleloom/demo/).
+
+Build the demo with `npm run build:demo --workspace rule-loom-editor` after
+installing the [WebAssembly toolchain](BROWSER_SIMULATOR.md#build-and-run).
+The bundle is generated in `.docs-build/demo/` for the `/ruleloom/demo/` subpath.

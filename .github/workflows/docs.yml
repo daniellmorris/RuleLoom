@@ -1,4 +1,4 @@
-name: Documentation
+name: Documentation and demo
 
 on:
   push:
@@ -27,10 +27,25 @@ jobs:
           cache-dependency-path: docs/requirements.txt
       - run: python -m pip install -r docs/requirements.txt
       - run: zensical build --clean --strict
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - name: Install WebAssembly tooling
+        run: |
+          rustup toolchain install 1.100.1 --profile minimal --target wasm32-unknown-unknown
+          rustup override set 1.100.1
+          cargo install wasm-bindgen-cli --version 0.2.130 --locked
+      - run: npm ci
+      - run: npm run build:demo --workspace rule-loom-editor
+      - name: Assemble website directories
+        run: mv .docs-build/site .docs-build/docs
       - uses: actions/upload-artifact@v4
         with:
-          name: ruleloom-docs
-          path: .docs-build/site/
+          name: ruleloom-site
+          path: |
+            .docs-build/docs/
+            .docs-build/demo/
           include-hidden-files: true
           if-no-files-found: error
 
@@ -52,7 +67,7 @@ jobs:
       - uses: actions/download-artifact@v4
         if: steps.publish.outputs.enabled == 'true'
         with:
-          name: ruleloom-docs
+          name: ruleloom-site
           path: site
       - name: Check out the public website
         if: steps.publish.outputs.enabled == 'true'
@@ -62,17 +77,20 @@ jobs:
           ref: main
           path: website
           ssh-key: ${{ secrets.RULELOOM_SITE_DEPLOY_KEY }}
-      - name: Publish the RuleLoom docs subpath
+      - name: Publish the RuleLoom docs and demo subpaths
         if: steps.publish.outputs.enabled == 'true'
         run: |
-          target=public/ruleloom/docs
-          mkdir -p "website/$target"
-          rsync -a --delete site/ "website/$target/"
-          git -C website add -A -- "$target"
+          for section in docs demo; do
+            target="public/ruleloom/$section"
+            test -s "site/$section/index.html"
+            mkdir -p "website/$target"
+            rsync -a --delete "site/$section/" "website/$target/"
+            git -C website add -A -- "$target"
+          done
           if ! git -C website diff --cached --quiet; then
             git -C website config user.name "RuleLoom docs publisher"
             git -C website config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-            git -C website commit -m "Publish RuleLoom docs from ${GITHUB_SHA}"
+            git -C website commit -m "Publish RuleLoom site from ${GITHUB_SHA}"
             git -C website pull --rebase origin main
             git -C website push origin HEAD:main
           fi
